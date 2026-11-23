@@ -17,6 +17,10 @@ const todayStr = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/
 const tmin = t => { const m = String(t || '').match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 const nowMin = () => tmin(new Date().toLocaleTimeString('ja-JP', { timeZone: 'Asia/Tokyo', hour12: false, hour: '2-digit', minute: '2-digit' }));
 const hhmm = m => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`;
+// 2026/11/23〜 アプリ×AIは午前（発走12時より前）2R＋午後（4−午前の基本）R。追加は時間帯ごと（家のPCの PY_SES・autobet.py の Y_SES_FROM と同じ。v53）
+const Y_SES_FROM = '20261123', SES_J = { am: '午前', pm: '午後' };
+const ySesOn = d => String(d || '') >= Y_SES_FROM;
+const sesOfT = t => { const m = tmin(t); return m != null && m < 720 ? 'am' : 'pm'; };
 const tstr = v => v && typeof v === 'object' ? String(v.to || v.from || '') : String(v || '');   // 発走時刻（変更があると {from, to}）
 const atHM = v => String(v || '').replace(/^(\d{1,2}:\d{2}):\d{2}$/, '$1');
 const fmtT = t => { const m = Math.floor(t / 60), s = (t - m * 60).toFixed(1); return m ? `${m}:${s.padStart(4, '0')}` : s; };
@@ -29,7 +33,7 @@ const PK = { value: '狙い目 単勝', tan1: '◎の単勝', fuku1: '複勝◎'
   _bought: '実際に買った馬券（自動投票）', _koro: '複勝転がし', _shobuW: '勝負レースW（記録）', _shobu: '勝負レース B（記録だけ）', _shobuC: '勝負レース C（記録だけ）',
   cbY: 'アプリ×AI', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
 // プラン（家のPCの autobet.PLANS と同じ。各レースの締切の約1分40秒前に、そのときのオッズで買うか決める。新馬戦は買わない）（2026/10/24 スマホ版を合わせた）
-const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・1日3R・1R 3,000円' },   // 2026/10/31 夜
+const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・午前2R＋午後2R（11/23〜。午前が2Rに届かない日は午後で補って1日4R。前は1日3R）・1R 3,000円・激走読み400円まで' },   // 2026/10/31 夜・11/23 v53
   { set: 'planD3', pk: 'cbD3', title: '組D3', rule: '自信80%以上・1日3Rまで' },
   { set: 'planK', pk: 'cbK', title: 'D3核', rule: '自信70%以上・数の上限なし' },
   { set: 'planAiD', pk: 'abD', title: 'AI×D', rule: 'AIの読み・自信80%以上・1日3Rまで' },
@@ -353,7 +357,7 @@ function projRows(X) {
   return (pj.rows || []).filter(x => { const e = X.log[x.k]; if (e && DEC_DONE.includes(e.status)) return false; const t = tmin(x.at); return t == null || t >= now - 1; });
 }
 const projRow = (X, k) => projRows(X).find(x => x.k === k) || null;
-const pjLine = q => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.nth}R目）</span><span>${yen(q.cost)}</span></div>${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
+const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}）</span><span>${yen(q.cost)}</span></div>${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
   : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：AI の読みしだい</span><span></span></div>${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
   : `<div class="x">${esc(q.name)}：${esc(q.why)}</div>`;
 // 見送り見込みでも買うなら（2026/10/24 夜 ご要望「見送り予定でも買う場合には、を折りたたみでよいから出せる？」）：自信の線・1日の数・新馬戦の決まりを外して、
@@ -420,7 +424,7 @@ function projCard(X, x) {   // 今日のタブ：買う見込みのレース
   const m = meta(X, x.k), on = x.plans.filter(q => q.st !== 'skip'), off = x.plans.filter(q => q.st === 'skip');
   return `<div class="tl"><div class="h"><div class="tm">${esc(x.at)}</div><div class="bds">${on.map(q => `<span class="bd ref">${esc(q.name)}${q.st === 'ai' ? ' AIしだい' : ''}</span>`).join('')}</div></div>` +
     `<div class="rn">${rTitle(m)}<small>${confTxt(x)}・発走 ${esc(x.time || '')}</small></div>` +
-    `<div class="tk">${on.map(pjLine).join('')}${off.length ? `<div class="x">${off.map(q => `${esc(q.name)}：${esc(q.why)}`).join('・')}</div>` : ''}</div></div>`;
+    `<div class="tk">${on.map(q => pjLine(q, ySesOn(X.d) ? sesOfT(x.time) : null)).join('')}${off.length ? `<div class="x">${off.map(q => `${esc(q.name)}：${esc(q.why)}`).join('・')}</div>` : ''}</div></div>`;
 }
 function wInfo(X, k) {
   const sb = X.sb, W = sb && sb.W; if (!W || !wActive(X)) return null;
@@ -657,7 +661,8 @@ function betGroups(X, k, bets) {   // 買った券：同じ種類で何点もあ
   return out.join('');
 }
 function planInfo(e) {   // プランで買ったとき：その日の何R目・自信（2026/10/24）
-  const p = (e && e.plan) || {}, o = PLANS.filter(q => p[q.pk]).map(q => { const i = p[q.pk] || {}; return `${q.title} ${i.nth || '?'}R目${i.add ? `・追加${i.add}R目（今日の収支 ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}`; });
+  const p = (e && e.plan) || {}, o = PLANS.filter(q => p[q.pk]).map(q => { const i = p[q.pk] || {}; const sj = q.pk === 'cbY' && i.ses ? SES_J[i.ses] || '' : '';
+    return `${q.title} ${i.nth || '?'}R目${sj && !i.add ? `（${sj}）` : ''}${i.add ? `・${sj ? sj + 'の' : ''}追加${i.add}R目（${i.ses === 'am' ? '午前の収支' : '今日の収支'} ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}`; });
   return o.length ? `<div class="x">${esc(o.join('／'))}</div>` : '';
 }
 function aiInfo(e) {   // AI の買い目を画面から買ったとき：どの読みか（2026/10/25）
@@ -1483,7 +1488,7 @@ function planRacesM(P) {
     const ps = PR_PL.map(([id, nm]) => { const p = (r.plans || {})[id]; if (!p || p.why != null) return ''; const bt = (p.bought || []).length;
       const hits = (p.legs || []).filter(l => l.p).map(l => `${TJ[l.t] || l.t} ${l.k}`).join('・');
       const cutHit = (p.cut || []).filter(l => l.p).map(l => `${TJ[l.t] || l.t} ${l.k}`).join('・');
-      return `<div>${nm} ${p.nth}R目${p.add ? `・<b>追加${p.add}</b><span class="sub">（その時の収支 ${sgn(+p.ypl || 0)}）</span>` : ''}${bt ? '（買った）' : '（記録だけ）'}：${yen(p.cost)}→<b class="${cls(p.ret - p.cost)}">${yen(p.ret)}</b>${hits ? `<span class="sub">（${esc(hits)}）</span>` : ''}${cutHit ? `<span class="sub">　線で外した当たり：${esc(cutHit)}</span>` : ''}</div>`; }).join('');
+      return `<div>${nm} ${p.nth}R目${p.add ? `・<b>${p.ses ? (SES_J[p.ses] || '') + 'の' : ''}追加${p.add}</b><span class="sub">（その時の${p.ses === 'am' ? '午前の' : ''}収支 ${sgn(+p.ypl || 0)}）</span>` : ''}${bt ? '（買った）' : '（記録だけ）'}：${yen(p.cost)}→<b class="${cls(p.ret - p.cost)}">${yen(p.ret)}</b>${hits ? `<span class="sub">（${esc(hits)}）</span>` : ''}${cutHit ? `<span class="sub">　線で外した当たり：${esc(cutHit)}</span>` : ''}</div>`; }).join('');
     return `<div style="margin:6px 0"><b>${esc(r.post || '')} ${esc(r.name)}</b> <span class="sub">${r.confY != null ? `自信（アプリ×AI）${Math.round(r.confY * 100)}%${r.conf != null ? `・旧 ${Math.round(r.conf * 100)}%` : ''}` : `自信 ${r.conf != null ? Math.round(r.conf * 100) : '-'}%（旧いプラン）`}・結果 ${(r.res || []).join('-')}${r.ai ? '' : '・AI 間に合わず'}${r.done === false ? '・直前のオッズ×' : ''}</span>${ps}</div>`; }).join('') + '</div>' + yw;
 }
 // 読みの反省会（2026/10/31 夜）：オッズなしの読み（アプリ＝能力＋シミュ・能力・シミュ・Sonnet）と人気（市場の基準）。家のPCの反省会（yomirev.py）の数
@@ -1569,7 +1574,14 @@ function honFin(X, k) {
 function yxLine(X, se, st) {
   const y = st && st.state && st.state.yx;
   if (!y || String(y.date || '') !== X.d || !(se && se.planY)) return '';
-  const pend = (y.pend || []).length;
+  const pend = (y.pend || []).length, Ss = y.ses;
+  if (Ss && Ss.am && Ss.pm) {   // 2026/11/23〜 午前・午後（autobet.py の y_state の ses）。午前の追加は午前の収支、午後の追加はその日全体の収支で見る（v53）
+    const a = Ss.am, b = Ss.pm, aft = nowMin() >= 720;
+    return `<div class="yx"><b>利益の範囲で追加</b>：アプリ×AIの今日の収支 <b class="${cls(+y.pl || 0)}">${sgn(+y.pl || 0)}</b>（払戻が出た分）。` +
+      `午前 基本 ${a.nBase || 0}/${a.max ?? 2}R・追加 ${a.nAdd || 0}R（午前の収支 <b class="${cls(+a.pl || 0)}">${sgn(+a.pl || 0)}</b>）・午後 基本 ${b.nBase || 0}/${b.max ?? 2}R・追加 ${b.nAdd || 0}R。` +
+      (pend ? `前の追加（${esc(y.pend.join('・'))}）の結果が出るまで、次の追加はしません。`
+        : `次の追加は、その時間帯の基本を買い終えてから（自信70%以上が足りないときは、その時間帯の基本の候補が終わってから）、${aft ? '' : `午前は午前の収支が ${sgn(+a.next || 0)} 以上・`}午後はその日全体の収支が ${sgn(+b.next || 0)} 以上のとき（自信${P(y.th)}以上のレースを1R）。`) + '</div>';
+  }
   return `<div class="yx"><b>利益の範囲で追加</b>：アプリ×AIの今日の収支 <b class="${cls(+y.pl || 0)}">${sgn(+y.pl || 0)}</b>（払戻が出た分）・基本 ${y.nBase || 0}R・追加 ${y.nAdd || 0}R。` +
     (pend ? `前の追加（${esc(y.pend.join('・'))}）の結果が出るまで、次の追加はしません。` : `次の追加は${(+y.nBase || 0) < 3 ? '、基本の3Rを買い終えてから（自信70%以上が3Rない日は、その日の基本の候補が終わってから）、' : ''}今日の収支が ${sgn(+y.next || 0)} 以上のとき（自信${P(y.th)}以上のレースを1R）。`) + '</div>';
 }
@@ -1693,6 +1705,14 @@ function aiBoxM(X, k) {
   const nm = no => `${esc(no)} ${esc(aiNameM(X, k, no))}`;
   const one = (lab, no, cls) => no ? `<span class="aimk${cls ? ' ' + cls : ''}"><i>${lab}</i>${nm(no)}</span>` : '';
   const ren = (mk.renka || []).filter(Boolean);
+  // 印の表（v53・2026/11/23：家のPCの 11/22 の表と同じ中身。スマホの幅なので ◎○▲ のあとに △☆ を1列で。☆が△と同じ馬なら「△☆」）
+  const byNo = new Map((p.horses || []).filter(x => x && x.no != null).map(x => [+x.no, x]));
+  const mL = AI_MKM.filter(([kk]) => mk[kk]).map(([kk, l]) => ({ l, no: +mk[kk], top: kk === 'honmei' })), mR = ren.map(no => ({ l: '△', no: +no }));
+  if (mk.ana) { const j = mR.findIndex(x => x.no === +mk.ana); if (j >= 0) mR[j].l = '△☆'; else mR.push({ l: '☆', no: +mk.ana }); }
+  const mAll = [...mL, ...mR], hasTx = mAll.some(x => { const h = byNo.get(x.no); return h && (h.note || h.plus || h.minus); });
+  const mRow = x => { const h = byNo.get(x.no) || {}; return `<div class="aimr${x.top ? ' hon' : ''}"><div class="aimh"><i>${x.l}</i>${nm(x.no)}</div>` +
+    `${h.note ? `<div class="aimn">${esc(aiCutM(h.note))}</div>` : ''}${h.plus ? `<div class="aimp">＋${esc(aiCutM(h.plus))}</div>` : ''}${h.minus ? `<div class="aimm">−${esc(aiCutM(h.minus))}</div>` : ''}</div>`; };
+  const marksT = hasTx ? `<div class="aimt">${mAll.map(mRow).join('')}</div>` : '';
   const marks = AI_MKM.map(([kk, l]) => one(l, mk[kk], kk === 'honmei' ? 'hon' : '')).join('') +
     (ren.length ? `<span class="aimk"><i>△</i>${ren.map(nm).join('・')}</span>` : '') + one('☆', mk.ana, 'ana');
   const lv = c ? Math.max(1, Math.min(10, Math.round(+c.level || c.p3 / 10))) : (typeof p.confidence === 'number' ? p.confidence : null);
@@ -1707,7 +1727,7 @@ function aiBoxM(X, k) {
   const at = String(r.at || '').replace(/^\d{4}-\d{2}-\d{2}\s*/, '').slice(0, 5);
   const lab = r.label || ({ 'claude-sonnet-5-5': 'Sonnet', 'claude-opus-5-5': 'Opus' }[r.model] || r.model || 'AI');
   return `<div class="aib"><div class="aih"><b>AIの総合予想</b>${cf}<small>${esc(lab)}${at ? '・' + esc(at) : ''}${r.oddsFree ? '・オッズなし' : ''}</small></div>` +
-    `<div class="aims">${marks || '<span class="sub">印なし</span>'}</div>${cfd}${p.summary ? `<div class="ais">${esc(aiCutM(p.summary))}</div>` : ''}` +
+    (marksT || `<div class="aims">${marks || '<span class="sub">印なし</span>'}</div>`) + `${cfd}${p.summary ? `<div class="ais">${esc(aiCutM(p.summary))}</div>` : ''}` +
     (more ? fold('r.aimore', 'くわしく', '', more, false, '展開の見立て・危ない馬・なぜこの予想か') : '') +
     '<div class="foot2">自信 n/10 は Sonnet が自分で見積もった◎の3着内です。自動投票の「アプリ×AI」の自信（能力＋シミュ）とは別の数です。</div></div>';
 }
@@ -1777,7 +1797,15 @@ function tenkaiM(X, k) {
     `<td class="tkc">${t ? `<span class="tkb">${t.pg.map((x, j) => `<i class="g${j}" style="width:${(x * 100).toFixed(1)}%"></i>`).join('')}</span><small>前 ${P0(t.front)}</small>` : '-'}</td>` +
     `<td>${h.l3 != null ? (+h.l3).toFixed(1) : '-'}</td></tr>`).join('');
   const tbl = rows ? `<div class="tw"><div class="scroll"><table class="st2 tkm"><tr><th>番手</th><th></th><th style="text-align:left">馬</th><th>1角の位置<br><small>逃げ・先行・中団・後方</small></th><th>上がり<br><small>予想</small></th></tr>${rows}</table></div></div>` : '';
+  // 各地点の隊列（v53・2026/11/23：家のPCの展開のタブと同じ。シミュの各回でその地点を通った順の平均で並べ、先頭集団・好位・中団・後方に分ける）
+  const cpK = p.cpK, hc = Array.isArray(cpK) && cpK.length ? (p.horses || []).filter(h => Array.isArray(h.cp) && h.cp.length === cpK.length) : [];
+  const cpT = hc.length >= 2 ? `<div class="tw"><div class="scroll"><table class="st2 cpt"><tr><th></th>${['先頭集団', '好位', '中団', '後方'].map(t => `<th>${t}</th>`).join('')}</tr>` +
+    cpK.map((kk, q) => { const a = hc.filter(h => h.cp[q] != null).sort((x, y) => x.cp[q] - y.cp[q]), g = [[], [], [], []];
+      a.forEach((h, z) => { const r = z / Math.max(1, a.length - 1); g[r < .2 ? 0 : r < .45 ? 1 : r < .72 ? 2 : 3].push(h); });
+      return `<tr><th>${esc(kk)}</th>${g.map(x => `<td>${x.map(h => `<span class="cpn${MK[+h.no] ? ' m' : ''}">${MK[+h.no] ? `<i>${MK[+h.no]}</i>` : ''}${esc(h.no)}</span>`).join('')}</td>`).join('')}</tr>`; }).join('') +
+    `</table></div><p class="sub" style="margin:4px 0 0">← 進行方向。${esc(cpK.join('・'))}：シミュの各回でその地点を通った順の平均（印は予想の表と同じ）。</p></div>` : '';
   return `<div class="sh"><h2>展開の読み</h2><span>シミュ ${(+p.N || 2000).toLocaleString('ja-JP')}回</span></div>` + sum +
+    (cpT ? fold('r.tkcp', `各地点の隊列（${cpK.join('・')}）`, `${hc.length}頭`, cpT, true) : '') +
     (tbl ? fold('r.tkrows', '予想の隊列（1角の位置の順）', `${T.length}頭`, tbl, false) : '') +
     '<p class="foot2">家のPCの展開シミュの見込みです（オッズは使いません）。1角の位置の割合とハナは、シミュの割合を過去の実際の1角に合わせて直した値です（並んだ馬は同じ順位）。前に行けそう＝逃げか先行になる割合が60%以上（確かめでは約7割が実際に前から4分の1以内）。展開に恵まれそう＝前に行ければ3着内がふだんより20ポイント以上上がり、その位置になる割合も15%以上。</p>';
 }
