@@ -357,8 +357,8 @@ function projRows(X) {
   return (pj.rows || []).filter(x => { const e = X.log[x.k]; if (e && DEC_DONE.includes(e.status)) return false; const t = tmin(x.at); return t == null || t >= now - 1; });
 }
 const projRow = (X, k) => projRows(X).find(x => x.k === k) || null;
-const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}）</span><span>${yen(q.cost)}</span></div>${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
-  : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：AI の読みしだい</span><span></span></div>${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
+const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${q.add && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
+  : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}</span><span></span></div>${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
   : `<div class="x">${esc(q.name)}：${esc(q.why)}</div>`;
 // 見送り見込みでも買うなら（2026/10/24 夜 ご要望「見送り予定でも買う場合には、を折りたたみでよいから出せる？」）：自信の線・1日の数・新馬戦の決まりを外して、
 //   同じ予想・同じ作り方（ワイドの倍率の線＝組D3・AI×D3 は3倍、D3核は3.5倍と位置の近さ はそのまま）で作った買い目。参考（自動投票は買わない）。手で買うときの目安
@@ -837,7 +837,7 @@ function buyBoxes(X, k) {
       const alts = px ? px.plans.filter(q => q.st === 'skip' && q.alt) : [];   // 見送り見込みでも買うなら（2026/10/24 夜。新馬戦も参考に）
       const altH = alts.length ? fold('r.alt.' + k, '見送り見込みでも買うなら', esc(alts.map(q => q.name).join('・')), `<div class="tk" style="border-top:0;margin-top:0">${alts.map(q => altRow(q.name, q.alt)).join('')}</div><p class="sub" style="margin:6px 0 0">${ALT_NOTE}${px.oddsAt ? `倍率は家のPCが取った最新（${esc(px.oddsAt)}）のもの。` : `倍率は保存した予想（${esc(px.saved || '—')}）のときのもの。`}</p>`) : '';
       if (px && !px.sh && !sh)   // 家のPCの見込み（2026/10/24）
-        h += `<div class="buy"><h3>自動投票の予定：${esc(px.lab)}<span class="bd ref">${confTxt(px)}</span></h3><div class="tk" style="border-top:0;margin-top:0">${px.plans.map(pjLine).join('')}</div>` +
+        h += `<div class="buy"><h3>自動投票の予定：${esc(px.lab)}<span class="bd ref">${confTxt(px)}</span></h3><div class="tk" style="border-top:0;margin-top:0">${px.plans.map(q => pjLine(q, ySesOn(X.d) ? sesOfT(px.time) : null)).join('')}</div>` +
           `<div class="sub" style="margin-top:6px">保存した予想（${esc(px.saved || '—')}）での家のPCの見込みです。締切の約1分40秒前（${esc(px.at)}ごろ）に、そのときの予想とオッズで決めます。${offTxt(wActive(X), kActive(X))}</div></div>` + altH;
       else h += `<div class="buy"><h3>${esc(plOn.map(p => p.title).join('・'))}<span class="bd ref">判断前</span></h3><div class="sub">${sh || (px && px.sh) ? '新馬戦なので買いません。' : '締切の約1分40秒前に、そのときのオッズで買うか決めます。' + offTxt(wActive(X), kActive(X))}</div></div>` + altH;
     }
