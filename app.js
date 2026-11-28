@@ -31,9 +31,10 @@ const PAYJP = [['tan', '単勝'], ['fuku', '複勝'], ['waku', '枠連'], ['umar
 const PK = { value: '狙い目 単勝', tan1: '◎の単勝', fuku1: '複勝◎', umaren: '馬連 流し', wide1: 'ワイド 1点', wideana: 'ワイド 穴流し', sanfuku: '3連複 軸1頭＋5頭', sanfuku6: '3連複 軸1頭＋6頭',
   box5: '3連複 5頭ボックス', box6: '3連複 6頭ボックス', jiku2: '3連複 2頭軸流し', jiku2s: '3連複 2頭軸 3点', box4: '3連複 4頭ボックス',
   _bought: '実際に買った馬券（自動投票）', _koro: '複勝転がし', _shobuW: '勝負レースW（記録）', _shobu: '勝負レース B（記録だけ）', _shobuC: '勝負レース C（記録だけ）',
-  cbY: 'アプリ×AI', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
+  cbY: 'アプリ×AI', cbA: '荒れ狙い', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
 // プラン（家のPCの autobet.PLANS と同じ。各レースの締切の約1分40秒前に、そのときのオッズで買うか決める。新馬戦は買わない）（2026/10/24 スマホ版を合わせた）
 const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・午前2R＋午後2R（11/23〜。午前が2Rに届かない日は午後で補って1日4R。前は1日3R）・1R 3,000円・激走読み400円まで' },   // 2026/10/31 夜・11/23 v53
+  { set: 'planA', pk: 'cbA', title: '荒れ狙い', rule: '自信50〜70%・印の上5頭の3連複BOX 10点（オッズの真ん中60倍以上）・1R 1,000円・1日3Rまで（発走の早い順）・アプリ×AIで買うレースは外す' },   // 2026/11/28（資料77・v55）
   { set: 'planD3', pk: 'cbD3', title: '組D3', rule: '自信80%以上・1日3Rまで' },
   { set: 'planK', pk: 'cbK', title: 'D3核', rule: '自信70%以上・数の上限なし' },
   { set: 'planAiD', pk: 'abD', title: 'AI×D', rule: 'AIの読み・自信80%以上・1日3Rまで' },
@@ -357,8 +358,8 @@ function projRows(X) {
   return (pj.rows || []).filter(x => { const e = X.log[x.k]; if (e && DEC_DONE.includes(e.status)) return false; const t = tmin(x.at); return t == null || t >= now - 1; });
 }
 const projRow = (X, k) => projRows(X).find(x => x.k === k) || null;
-const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${q.add && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
-  : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}</span><span></span></div>${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
+const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${(q.add || q.name === '荒れ狙い') && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
+  : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}${q.name === '荒れ狙い' && q.nth ? `（${q.nth}R目）` : ''}</span><span>${q.name === '荒れ狙い' && q.cost ? yen(q.cost) : ''}</span></div>${q.name === '荒れ狙い' && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
   : `<div class="x">${esc(q.name)}：${esc(q.why)}</div>`;
 // 見送り見込みでも買うなら（2026/10/24 夜 ご要望「見送り予定でも買う場合には、を折りたたみでよいから出せる？」）：自信の線・1日の数・新馬戦の決まりを外して、
 //   同じ予想・同じ作り方（ワイドの倍率の線＝組D3・AI×D3 は3倍、D3核は3.5倍と位置の近さ はそのまま）で作った買い目。参考（自動投票は買わない）。手で買うときの目安
@@ -566,7 +567,7 @@ function renderToday() {
     if (plOn.length) h += yxLine(X, se, st);   // アプリ×AIの利益の範囲で追加（2026/11/2〜）
     if (plOn.length && pj) {   // プランの買う見込み（家のPCの見込み）と、見送り見込み（たたむ）
       h += pbuy.length ? pbuy.map(x => projCard(X, x)).join('') : '<p class="empty">今の予想では、このあと買う見込みのレースはありません</p>';
-      if (prest.length) h += fold('t.pjrest', `見送り見込みのレース ${prest.length}R`, '買うならの買い目つき', `<ul class="lst">${prest.map(x => { const ws = [...new Set(x.plans.map(q => q.why).filter(w => w && !/^自信 /.test(w)))];
+      if (prest.length) h += fold('t.pjrest', `見送り見込みのレース ${prest.length}R`, '買うならの買い目つき', `<ul class="lst">${prest.map(x => { const ws = [...new Set(x.plans.map(q => q.name === '荒れ狙い' && q.why ? '荒れ狙い：' + q.why : q.why).filter(w => w && !/^自信 /.test(w)))];
         const al = x.plans.filter(q => q.st === 'skip' && q.alt).map(q => altShort(q.name, q.alt)).filter(Boolean);   // 見送り見込みでも買うなら（2026/10/24 夜）
         return `<li><b>${esc(x.at)}</b> ${rTitle(meta(X, x.k))}<span class="sub">${confTxt(x)}${ws.length ? '・' + esc(ws.join('・')) : ''}</span>${al.length ? `<div class="sub" style="color:var(--ink)">買うなら：${esc(al.join('・'))}</div>` : ''}</li>`; }).join('')}</ul>`);
     }
@@ -662,7 +663,7 @@ function betGroups(X, k, bets) {   // 買った券：同じ種類で何点もあ
 }
 function planInfo(e) {   // プランで買ったとき：その日の何R目・自信（2026/10/24）
   const p = (e && e.plan) || {}, o = PLANS.filter(q => p[q.pk]).map(q => { const i = p[q.pk] || {}; const sj = q.pk === 'cbY' && i.ses ? SES_J[i.ses] || '' : '';
-    return `${q.title} ${i.nth || '?'}R目${sj && !i.add ? `（${sj}）` : ''}${i.add ? `・${sj ? sj + 'の' : ''}追加${i.add}R目（${i.ses === 'am' ? '午前の収支' : '今日の収支'} ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}`; });
+    return `${q.title} ${i.nth || '?'}R目${sj && !i.add ? `（${sj}）` : ''}${i.add ? `・${sj ? sj + 'の' : ''}追加${i.add}R目（${i.ses === 'am' ? '午前の収支' : '今日の収支'} ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}${q.pk === 'cbA' && i.med ? `・BOX の真ん中 ${i.med}倍` : ''}`; });
   return o.length ? `<div class="x">${esc(o.join('／'))}</div>` : '';
 }
 function aiInfo(e) {   // AI の買い目を画面から買ったとき：どの読みか（2026/10/25）
