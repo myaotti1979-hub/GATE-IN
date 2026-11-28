@@ -41,6 +41,10 @@ const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力�
   { set: 'planAiD3', pk: 'abX', title: 'AI×D3', rule: 'AIの読み・自信80%以上・1日3Rまで' },
   { set: 'planE', pk: 'cbE', title: '期待ワイド', rule: '全部のレース・見込み×倍率' }];
 const planOf = b => PLANS.find(p => b && (b.pk === p.pk || b.title === p.title)) || null;
+// 買い方で区別する（2026/11/28 14:04 ユーザー「あれ狙いなのか、アプリ×AIなのか　どれで買おうとしてるのかわからない、買い方で区別して」・v56）：アプリ×AIは青・荒れ狙いは紫
+const PL_COL = { '荒れ狙い': '#8e44ad' };
+const plSty = name => PL_COL[name] ? ` style="background:${PL_COL[name]};color:#fff"` : '';
+const pjLabP = x => { const on = ((x && x.plans) || []).filter(q => q.st !== 'skip'); return on.length ? on.map(q => `${q.name}：${q.st === 'buy' ? '買う見込み' : q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}`).join('／') : '見送り見込み'; };
 const plansOn = se => PLANS.filter(p => se && se[p.set]);
 const DEC_DONE = ['購入済み', '記録のみ', '見送り', '要確認', '時間切れ', '資金不足', 'エラー', '送信中'];
 const PK_IDS = ['value', 'tan1', 'fuku1', 'umaren', 'wide1', 'wideana', 'sanfuku', 'sanfuku6', 'box5', 'box6', 'jiku2', 'jiku2s', 'box4'];
@@ -358,8 +362,8 @@ function projRows(X) {
   return (pj.rows || []).filter(x => { const e = X.log[x.k]; if (e && DEC_DONE.includes(e.status)) return false; const t = tmin(x.at); return t == null || t >= now - 1; });
 }
 const projRow = (X, k) => projRows(X).find(x => x.k === k) || null;
-const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${(q.add || q.name === '荒れ狙い') && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
-  : q.st === 'ai' ? `<div class="l"><span><span class="lab">${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}${q.name === '荒れ狙い' && q.nth ? `（${q.nth}R目）` : ''}</span><span>${q.name === '荒れ狙い' && q.cost ? yen(q.cost) : ''}</span></div>${q.name === '荒れ狙い' && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
+const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab"${PL_COL[q.name] ? ` style="color:${PL_COL[q.name]}"` : ''}>${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${(q.add || q.name === '荒れ狙い') && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
+  : q.st === 'ai' ? `<div class="l"><span><span class="lab"${PL_COL[q.name] ? ` style="color:${PL_COL[q.name]}"` : ''}>${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}${q.name === '荒れ狙い' && q.nth ? `（${q.nth}R目）` : ''}</span><span>${q.name === '荒れ狙い' && q.cost ? yen(q.cost) : ''}</span></div>${q.name === '荒れ狙い' && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
   : `<div class="x">${esc(q.name)}：${esc(q.why)}</div>`;
 // 見送り見込みでも買うなら（2026/10/24 夜 ご要望「見送り予定でも買う場合には、を折りたたみでよいから出せる？」）：自信の線・1日の数・新馬戦の決まりを外して、
 //   同じ予想・同じ作り方（ワイドの倍率の線＝組D3・AI×D3 は3倍、D3核は3.5倍と位置の近さ はそのまま）で作った買い目。参考（自動投票は買わない）。手で買うときの目安
@@ -423,7 +427,7 @@ function altDecided(X, k, e) {   // 見送ったレースの「買うなら」�
 const confTxt = x => x.confY != null ? `自信（能力＋シミュ）${P(x.confY)}${x.confYai ? '' : '（アプリの◎・読みの前）'}` : `自信 ${P(x.conf)}`;   // アプリ×AI（2026/10/31 夜）
 function projCard(X, x) {   // 今日のタブ：買う見込みのレース
   const m = meta(X, x.k), on = x.plans.filter(q => q.st !== 'skip'), off = x.plans.filter(q => q.st === 'skip');
-  return `<div class="tl"><div class="h"><div class="tm">${esc(x.at)}</div><div class="bds">${on.map(q => `<span class="bd ref">${esc(q.name)}${q.st === 'ai' ? ' AIしだい' : ''}</span>`).join('')}</div></div>` +
+  return `<div class="tl"><div class="h"><div class="tm">${esc(x.at)}</div><div class="bds">${on.map(q => `<span class="bd ref"${plSty(q.name)}>${esc(q.name)}・${q.st === 'buy' ? '買う見込み' : q.ow ? 'オッズしだい' : 'AIしだい'}</span>`).join('')}</div></div>` +
     `<div class="rn">${rTitle(m)}<small>${confTxt(x)}・発走 ${esc(x.time || '')}</small></div>` +
     `<div class="tk">${on.map(q => pjLine(q, ySesOn(X.d) ? sesOfT(x.time) : null)).join('')}${off.length ? `<div class="x">${off.map(q => `${esc(q.name)}：${esc(q.why)}`).join('・')}</div>` : ''}</div></div>`;
 }
@@ -561,13 +565,13 @@ function renderToday() {
   // ---- これから買う予定 ----
   if (today) {
     h += `<div class="sh"><h2>これから買う予定</h2><span>発走の順</span></div>`;
-    if (plOn.length) h += `<div class="tl"><div class="h"><div class="tm">${nd ? hhmm(Math.floor(nd.at)) : ''}</div><div class="bds">${plOn.map(p => `<span class="bd ref">${esc(p.title)}</span>`).join('')}</div></div>` +
+    if (plOn.length) h += `<div class="tl"><div class="h"><div class="tm">${nd ? hhmm(Math.floor(nd.at)) : ''}</div><div class="bds">${plOn.map(p => `<span class="bd ref"${plSty(p.title)}>${esc(p.title)}</span>`).join('')}</div></div>` +
       `<div class="rn">${nd ? `次の判断：${rTitle(meta(X, nd.k))}<small>締切 ${hhmm(nd.close)}</small>` : '今日の判断はこれで終わりです'}</div>` +
       `<div class="sub">${pj ? `下は家のPCの見込みです（保存した最新の予想 ${esc(pj.saved || '—')} を、自動投票と同じ決め方に当てはめたもの・${esc(pj.at || '')} 計算）。締切の約1分40秒前に、そのときの予想とオッズで決め直します。新馬戦は買いません。` : `${esc(plOn.map(p => p.title).join('・'))} は、各レースの締切の約1分40秒前に、そのときのオッズで買うか決めます。前もって決まった予定はありません（新馬戦は買いません）。`}${offTxt(wOn, kOn)}</div></div>`;
     if (plOn.length) h += yxLine(X, se, st);   // アプリ×AIの利益の範囲で追加（2026/11/2〜）
     if (plOn.length && pj) {   // プランの買う見込み（家のPCの見込み）と、見送り見込み（たたむ）
       h += pbuy.length ? pbuy.map(x => projCard(X, x)).join('') : '<p class="empty">今の予想では、このあと買う見込みのレースはありません</p>';
-      if (prest.length) h += fold('t.pjrest', `見送り見込みのレース ${prest.length}R`, '買うならの買い目つき', `<ul class="lst">${prest.map(x => { const ws = [...new Set(x.plans.map(q => q.name === '荒れ狙い' && q.why ? '荒れ狙い：' + q.why : q.why).filter(w => w && !/^自信 /.test(w)))];
+      if (prest.length) h += fold('t.pjrest', `見送り見込みのレース ${prest.length}R`, '買うならの買い目つき', `<ul class="lst">${prest.map(x => { const ws = [...new Set(x.plans.map(q => q.why ? q.name + '：' + q.why : '').filter(Boolean))];
         const al = x.plans.filter(q => q.st === 'skip' && q.alt).map(q => altShort(q.name, q.alt)).filter(Boolean);   // 見送り見込みでも買うなら（2026/10/24 夜）
         return `<li><b>${esc(x.at)}</b> ${rTitle(meta(X, x.k))}<span class="sub">${confTxt(x)}${ws.length ? '・' + esc(ws.join('・')) : ''}</span>${al.length ? `<div class="sub" style="color:var(--ink)">買うなら：${esc(al.join('・'))}</div>` : ''}</li>`; }).join('')}</ul>`);
     }
@@ -740,7 +744,9 @@ function marksOf(X, k) {   // レース番号のボタンの印：W・転がし�
   const bb = e && s.bought ? (e.plan.bets || []) : [];
   if ((w && (w.st === 'pick' || (w.st === 'cand' && w.proj && w.proj.st === 'buy'))) || bb.some(isW)) o.push('<i class="w">W</i>');
   if ((kx && !kx.sk && !kx.cx && (kx.leg || kx.K.status === 'alive')) || bb.some(isK)) o.push('<i class="k">転</i>');
-  if (!(e && s.bought)) { const px = projRow(X, k); if (px && px.buy) o.push('<i style="background:var(--blue);color:var(--onblue)">予</i>'); }   // プランの買う見込み（家のPCの見込み。2026/10/24）
+  if (!(e && s.bought)) { const px = projRow(X, k); if (px && px.buy) { const on = px.plans.filter(q => q.st !== 'skip');   // 買い方で印を分ける（v56）：アプリ×AIなど＝青の「予」・荒れ狙い＝紫の「荒」
+    if (on.some(q => q.name !== '荒れ狙い')) o.push('<i style="background:var(--blue);color:var(--onblue)">予</i>');
+    if (on.some(q => q.name === '荒れ狙い')) o.push('<i style="background:#8e44ad;color:#fff">荒</i>'); } }   // プランの買う見込み（家のPCの見込み。2026/10/24）
   const ea = (X.ai || {})[k], sa = ea ? settle(X, k, ea) : null;   // AI の買い目を画面から買った分（2026/10/25）
   // 買ったレース（自動投票・画面から）：結果の前は「買」・当たりは「当」・外れは「外」（2026/10/31 ユーザー「外れたレースには外れマークを入れておいてほしい／買ったけど外れた場合どのレースを買ったのかわからない」）
   const bA = !!(s && s.bought), bB = !!(sa && sa.bought);
@@ -838,7 +844,7 @@ function buyBoxes(X, k) {
       const alts = px ? px.plans.filter(q => q.st === 'skip' && q.alt) : [];   // 見送り見込みでも買うなら（2026/10/24 夜。新馬戦も参考に）
       const altH = alts.length ? fold('r.alt.' + k, '見送り見込みでも買うなら', esc(alts.map(q => q.name).join('・')), `<div class="tk" style="border-top:0;margin-top:0">${alts.map(q => altRow(q.name, q.alt)).join('')}</div><p class="sub" style="margin:6px 0 0">${ALT_NOTE}${px.oddsAt ? `倍率は家のPCが取った最新（${esc(px.oddsAt)}）のもの。` : `倍率は保存した予想（${esc(px.saved || '—')}）のときのもの。`}</p>`) : '';
       if (px && !px.sh && !sh)   // 家のPCの見込み（2026/10/24）
-        h += `<div class="buy"><h3>自動投票の予定：${esc(px.lab)}<span class="bd ref">${confTxt(px)}</span></h3><div class="tk" style="border-top:0;margin-top:0">${px.plans.map(q => pjLine(q, ySesOn(X.d) ? sesOfT(px.time) : null)).join('')}</div>` +
+        h += `<div class="buy"><h3>自動投票の予定：${esc(pjLabP(px))}<span class="bd ref">${confTxt(px)}</span></h3><div class="tk" style="border-top:0;margin-top:0">${px.plans.map(q => pjLine(q, ySesOn(X.d) ? sesOfT(px.time) : null)).join('')}</div>` +
           `<div class="sub" style="margin-top:6px">保存した予想（${esc(px.saved || '—')}）での家のPCの見込みです。締切の約1分40秒前（${esc(px.at)}ごろ）に、そのときの予想とオッズで決めます。${offTxt(wActive(X), kActive(X))}</div></div>` + altH;
       else h += `<div class="buy"><h3>${esc(plOn.map(p => p.title).join('・'))}<span class="bd ref">判断前</span></h3><div class="sub">${sh || (px && px.sh) ? '新馬戦なので買いません。' : '締切の約1分40秒前に、そのときのオッズで買うか決めます。' + offTxt(wActive(X), kActive(X))}</div></div>` + altH;
     }
