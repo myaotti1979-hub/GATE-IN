@@ -773,6 +773,7 @@ function renderRace() {
   const keys = raceKeys(X), vs = venueList(X, keys);
   if (!vs.length) { $('#rVenues').hidden = true; $('#rSel').innerHTML = ''; $('#race').innerHTML = '<p class="empty">この日のレースはありません</p>'; return; }
   const v = vs.includes(S.venue) ? S.venue : vs[0];
+  S.venue = v;   // v57（2026/11/30）：覚えていた開催場がこの日に無い（前の日に京都を見ていた・今日は東京だけ）と、レースを押しても S.race の開催場がずれて1Rに戻っていた（ユーザー「スマホは東京1Rから動かせない」）。今見ている開催場にそろえる（覚えている開催場は変えない）
   const badge = {}; for (const k of keys) if (marksOf(X, k)) { const t = meta(X, k).track; badge[t] = (badge[t] || 0) + 1; }
   $('#rVenues').hidden = false;
   $('#rVenues').innerHTML = vs.map(x => `<button type="button" data-v="${esc(x)}" class="${x === v ? 'on' : ''}">${esc(x)}${badge[x] ? `<i>${badge[x]}</i>` : ''}</button>`).join('');
