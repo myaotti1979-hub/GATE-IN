@@ -660,8 +660,13 @@ function betGroups(X, k, bets) {   // 買った券：同じ種類で何点もあ
       out.push(`<div class="l"><span>${lab}：${esc(TJ[b.type] || b.type)} <b>${esc(b.key)}</b></span><span>${yen(+b.yen || 0)}</span></div>` +
         `<div class="who">${String(b.key).split(/[-→]/).map(n => `${n} ${esc(horseName(X, k, n))}`).join('・')}${y ? ` → <b class="plus nw">払戻 ${yen(y)}</b>` : ''}</div>`);
     }
-    else out.push(`<div class="l"><span>${lab}：${esc(TJ[bs[0].type] || bs[0].type)} ${bs.length}点</span><span>${yen(cost)}</span></div>` +
-      `<div class="x">${bs.map(b => esc(b.key)).join('・')}${got ? ` → <b class="plus nw">払戻 ${yen(got)}</b>` : ''}</div>`);
+    else {   // 3点以上：組ごとの金額も出す（同じ金額なら「各○円」・違えば組の横に。当たった組は太字）（2026/12/5 ユーザー「買い目の金額がスマホだと見れないことがよくある」）
+      const same = bs.every(b => (+b.yen || 0) === (+bs[0].yen || 0));
+      const kl = bs.map(b => { const hit = payOf(X, k, b.type, b.key) > 0, t = `${esc(b.key)}${same ? '' : ` ${yen(+b.yen || 0)}`}`;
+        return `<span class="nw">${hit ? `<b class="plus">${t}</b>` : t}</span>`; }).join('・');
+      out.push(`<div class="l"><span>${lab}：${esc(TJ[bs[0].type] || bs[0].type)} ${bs.length}点${same ? `（各${yen(+bs[0].yen || 0)}）` : ''}</span><span>${yen(cost)}</span></div>` +
+        `<div class="x">${kl}${got ? ` → <b class="plus nw">払戻 ${yen(got)}</b>` : ''}</div>`);
+    }
   }
   return out.join('');
 }
