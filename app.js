@@ -223,7 +223,7 @@ function renderHome() {
 }
 async function reload() {
   const b = $('#reload'); b.disabled = true; b.textContent = '読込中';
-  try { S.D = {}; S.pl = null; S.rv = {}; await loadIndex(); await renderTab(); stamp(); }
+  try { S.D = {}; S.pl = null; S.plAll = null; S.rv = {}; await loadIndex(); await renderTab(); stamp(); }
   catch (e) { $('#foot').textContent = '読み込みに失敗しました：' + e.message; }
   finally { b.disabled = false; b.textContent = '更新'; }
 }
@@ -1208,14 +1208,66 @@ async function renderPL() {
     { cost: 0, ret: 0, n: 0, hit: 0, wc: 0, wr: 0, kc: 0, kr: 0, ac: 0, ar: 0, pc: {}, pr: {} });
   const plOnS = plansOn(((S.status || {}).settings) || {}).map(p => p.title), plRows = PLANS.filter(p => T.pc[p.title] || plOnS.includes(p.title))
     .map(p => { const c = T.pc[p.title] || 0, r = T.pr[p.title] || 0; return `<tr><td>${esc(p.title)}</td><td>${yen(c)}</td><td>${yen(r)}</td><td class="${cls(r - c)}">${roi(c, r)}</td></tr>`; }).join('');
-  box.innerHTML = `<div class="cards">${[['投資（直近）', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.ret - T.cost)}">${sgn(T.ret - T.cost)}</span>`], ['回収率', roi(T.cost, T.ret)]]
+  box.innerHTML = `<h3 class="s">通算・年ごと（実際に買った分）</h3><div id="plAll"><p class="empty">計算中…（はじめは全部の日の記録を読むので少しかかります）</p></div>
+    <h3 class="s">直近14日</h3>
+    <div class="cards">${[['投資（直近14日）', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.ret - T.cost)}">${sgn(T.ret - T.cost)}</span>`], ['回収率', roi(T.cost, T.ret)]]
       .map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
     <div class="tw"><table class="st2"><tr><th>内わけ</th><th>投資</th><th>払戻</th><th>回収率</th></tr>
       ${T.wc ? `<tr><td>勝負レースW</td><td>${yen(T.wc)}</td><td>${yen(T.wr)}</td><td class="${cls(T.wr - T.wc)}">${roi(T.wc, T.wr)}</td></tr>` : ''}
       ${T.kc ? `<tr><td>複勝転がし</td><td>${yen(T.kc)}</td><td>${yen(T.kr)}</td><td class="${cls(T.kr - T.kc)}">${roi(T.kc, T.kr)}</td></tr>` : ''}${plRows}${T.ac ? `<tr><td>AIの買い目（画面から）</td><td>${yen(T.ac)}</td><td>${yen(T.ar)}</td><td class="${cls(T.ar - T.ac)}">${roi(T.ac, T.ar)}</td></tr>` : ''}</table></div>
     <h3 class="s">日ごと</h3>
     <div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>R</th><th>的中</th><th>投資</th><th>払戻</th><th>収支</th></tr>${out.map(r => `<tr><td>${mdw(r.d)}</td><td>${r.n}</td><td>${r.hit}</td><td>${yen(r.cost)}</td><td>${yen(r.ret)}</td><td class="${cls(r.ret - r.cost)}">${sgn(r.ret - r.cost)}</td></tr>`).join('')}</table></div></div>
-    <p class="sub">自動投票と、AIの買い目を画面から買った分です（実際に買った分）。結果が出ていないレースは払戻0円で数えています。複勝転がしは1回ごとの払戻（前の回の払戻を次に全部）で数えています。</p>`;
+    <p class="sub">自動投票と、AIの買い目を画面から買った分です（実際に買った分）。結果が出ていないレースは払戻0円で数えています。複勝転がしは1回ごとの払戻（前の回の払戻を次に全部）で数えています。年ごとは1月〜12月です。</p>`;
+  plAllFill();
+}
+// 通算・年ごと（実際に買った分）（2026/12/5 ユーザー「収支結果（実際の買ったもの）は年度別も出せるようにしてほしい　通算も見たいけど年度別も見たいので」）
+//   全部の日の自動投票の記録・AIの買い目の記録・結果の写しだけを読む（予想・パドックは読まない）。結果がそろった前の日の合計は、このスマホに覚えて次から読まない
+async function plDayTotal(d) {
+  const today = todayStr(), ck = 'gatein_plday_' + d;
+  if (d < today) { try { const c = JSON.parse(storeGet(ck) || 'null'); if (c && c.v === 1) return c; } catch { } }
+  let X = S.D[d];
+  if (!X) {
+    const I = S.idx;
+    const [log, ai, res0] = await Promise.all([readJson(I.log[d]), readJson((I.logAi || {})[d]), readJson(I.res[d])]);
+    let res = res0 || {};
+    if (!Object.keys(res).length && I.rv[d]) {   // 結果の写しが無い日は、反省会の記録（実際に買った分の払戻）を使う（ensureDay と同じ）
+      const rv = await readJson(I.rv[d]);
+      for (const r of (rv && rv.races) || []) res[r.key] = { result: (r.top3 || []).join('-'), order: r.top3 || [], _ret: r.bought ? +r.bought.ret || 0 : null, payout: {} };
+    }
+    X = { d, log: log || {}, ai: Object.fromEntries(Object.entries(ai || {}).filter(([, e]) => e && typeof e === 'object')), res };
+  }
+  const t = { v: 1, d, cost: 0, ret: 0, n: 0, hit: 0, open: 0 };
+  for (const src of [X.ai || {}, X.log || {}]) for (const [k, e] of Object.entries(src)) {
+    if (!e || typeof e !== 'object') continue;
+    const s = settle(X, k, e); if (!s.bought) continue;
+    t.n++; t.cost += s.cost; t.ret += s.ret; if (s.ret > 0) t.hit++; if (!s.done) t.open++;
+  }
+  if (d < today && !t.open) storeSet(ck, JSON.stringify(t));
+  return t;
+}
+async function plAllFill() {
+  const el = $('#plAll'); if (!el || !S.idx) return;
+  try {
+    if (!S.plAll) {
+      const days = [...new Set([...Object.keys(S.idx.log || {}), ...Object.keys(S.idx.logAi || {})])].sort();
+      const out = [];
+      for (let i = 0; i < days.length; i += 4) out.push(...await Promise.all(days.slice(i, i + 4).map(plDayTotal)));   // 4日ずつ
+      S.plAll = out.filter(t => t.n);
+    }
+    const L = S.plAll, el2 = $('#plAll'); if (!el2) return;
+    if (!L.length) { el2.innerHTML = '<p class="empty">まだ買った記録がありません</p>'; return; }
+    const roi = (c, r) => c ? Math.round(r / c * 100) + '%' : '-';
+    const add = (a, t) => { a.days++; a.n += t.n; a.hit += t.hit; a.cost += t.cost; a.ret += t.ret; a.open += t.open; return a; };
+    const z = () => ({ days: 0, n: 0, hit: 0, cost: 0, ret: 0, open: 0 });
+    const T = L.reduce(add, z()), Y = {};
+    for (const t of L) add(Y[t.d.slice(0, 4)] || (Y[t.d.slice(0, 4)] = z()), t);
+    const row = (lab, x, b) => `<tr${b ? ' class="sum"' : ''}><td>${lab}</td><td>${x.days}</td><td>${x.n}</td><td>${x.hit}</td><td>${yen(x.cost)}</td><td>${yen(x.ret)}</td><td class="${cls(x.ret - x.cost)}">${sgn(x.ret - x.cost)}</td><td>${roi(x.cost, x.ret)}</td></tr>`;
+    el2.innerHTML = `<div class="cards">${[['投資（通算）', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.ret - T.cost)}">${sgn(T.ret - T.cost)}</span>`], ['回収率', roi(T.cost, T.ret)]]
+        .map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>
+      <div class="tw"><div class="scroll"><table class="st2"><tr><th>年</th><th>日</th><th>R</th><th>的中</th><th>投資</th><th>払戻</th><th>収支</th><th>回収率</th></tr>
+        ${Object.keys(Y).sort().reverse().map(y => row(`${y}年`, Y[y])).join('')}${row(`通算（${mdw(L[0].d)}〜）`, T, 1)}</table></div></div>
+      ${T.open ? `<p class="sub">結果待ち ${T.open}R（払戻0円で数えています）</p>` : ''}`;
+  } catch (e) { const el2 = $('#plAll'); if (el2) el2.innerHTML = `<p class="empty">通算を計算できませんでした（${esc(String(e && e.message || e)).slice(0, 80)}）</p>`; }
 }
 
 // ============ 反省会 ============
