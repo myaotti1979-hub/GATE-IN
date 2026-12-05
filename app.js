@@ -349,7 +349,7 @@ function kActive(X) {   // 複勝転がしを出すか：実際に買った回�
   if (!X || X.d !== todayStr()) return false;
   const se = (S.status || {}).settings; return se ? !!(se.korogashi && !se.paper) : false;
 }
-const offTxt = (wOn, kOn) => { const o = [!wOn && '勝負レースW'].filter(Boolean); /* 複勝転がしは買わない日は書かない（2026/11/3） */ return o.length ? `${o.join('・')}は今日は買いません（設定でオフ）。` : ''; };
+const offTxt = (wOn, kOn) => '';   // 買わない作り方（勝負レースWなど）は書かない（2026/12/5 ユーザー「まだ勝負レースWに言及してるのと！」）
 // 家のPCが作ったプラン（組D3・D3核・AI×D3 など）の買う予定（status.json の proj。2026/10/24 ご要望：実際に買う予定をスマホにも）。
 //  家のPCの画面と同じ決め方（保存した最新の予想を自動投票の決め方に当てはめた見込み）。今日だけ。判断が済んだレース・判断の時刻を過ぎたレースは除く
 function projOf(X) {
@@ -362,7 +362,7 @@ function projRows(X) {
   return (pj.rows || []).filter(x => { const e = X.log[x.k]; if (e && DEC_DONE.includes(e.status)) return false; const t = tmin(x.at); return t == null || t >= now - 1; });
 }
 const projRow = (X, k) => projRows(X).find(x => x.k === k) || null;
-const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab"${PL_COL[q.name] ? ` style="color:${PL_COL[q.name]}"` : ''}>${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${(q.add || q.name === '荒れ狙い') && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`
+const pjLine = (q, sx) => q.st === 'buy' ? `<div class="l"><span><span class="lab"${PL_COL[q.name] ? ` style="color:${PL_COL[q.name]}"` : ''}>${esc(q.name)}</span>：買う見込み（${q.add ? `${sx && q.name === 'アプリ×AI' ? SES_J[sx] + 'の' : ''}追加${q.add}R目` : `${q.nth}R目${sx && q.name === 'アプリ×AI' ? '・' + SES_J[sx] : ''}`}）</span><span>${yen(q.cost)}</span></div>${(q.add || q.name === '荒れ狙い') && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${(q.lines || []).length ? q.lines.map(l => `<div class="who">${esc(l)}</div>`).join('') : q.tk ? `<div class="who">${esc(q.tk)}</div>` : ''}`   // 買う組（券種ごと・金額つき。家のPCが lines を写すようになってから・2026/12/5）
   : q.st === 'ai' ? `<div class="l"><span><span class="lab"${PL_COL[q.name] ? ` style="color:${PL_COL[q.name]}"` : ''}>${esc(q.name)}</span>：${q.ow ? '判断のときのオッズしだい' : 'AI の読みしだい'}${q.name === '荒れ狙い' && q.nth ? `（${q.nth}R目）` : ''}</span><span>${q.name === '荒れ狙い' && q.cost ? yen(q.cost) : ''}</span></div>${q.name === '荒れ狙い' && q.why ? `<div class="x">${esc(q.why)}</div>` : ''}${q.alt && (q.alt.lines || []).length ? `<div class="x">今の AI の読み（${esc(q.alt.at)}）なら ${yen(q.alt.cost)}</div>${q.alt.lines.map(l => `<div class="who">${esc(l)}</div>`).join('')}` : ''}`
   : `<div class="x">${esc(q.name)}：${esc(q.why)}</div>`;
 // 見送り見込みでも買うなら（2026/10/24 夜 ご要望「見送り予定でも買う場合には、を折りたたみでよいから出せる？」）：自信の線・1日の数・新馬戦の決まりを外して、
