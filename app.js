@@ -399,7 +399,7 @@ function altFromCb(ck, c) {
   if (ck === 'Y') {   // アプリ×AI（2026/10/31 夜）：買い目＝Y（線の下で見送ったときは同じ作り方の yInfo.alt）。外した組＝安すぎる・トータル100%を超えない
     const yi = c.yInfo; if (!yi || yi.conf == null) return { why: c.yWhy || 'AI の読みがまだ', cost: 0, lines: [], out: '', at: '' };
     const od = t => +(((yi.cand || []).find(z => z && z.type === t.type && String(z.key) === String(t.key)) || {}).odds) || 0;
-    const tk = ((c.Y && c.Y.length ? c.Y : yi.alt) || []).filter(t => t && t.key && +t.yen >= 100).map(t => ({ type: t.type, key: String(t.key), yen: Math.floor(+t.yen / 100) * 100, odds: od(t) }));
+    const tk = ((c.Y && c.Y.length ? c.Y : (yi.alt || yi.altM)) || []).filter(t => t && t.key && +t.yen >= 100).map(t => ({ type: t.type, key: String(t.key), yen: Math.floor(+t.yen / 100) * 100, odds: od(t) }));
     const out = (yi.cand || []).filter(z => z && z.why).map(z => `${TJ[z.type] || z.type} ${z.key}${+z.odds ? ` ${altFmt(z.odds)}倍` : ''}（${z.why}）`);
     return { why: '', cost: tk.reduce((a, t) => a + t.yen, 0), lines: altTkLines(tk), out: out.join('・'), at: String(yi.at || ''), tk2: tk };
   }
@@ -1694,7 +1694,7 @@ function oldRecM(h) { return h ? fold('rv.old', '昔の記録', '', h, false, '�
 function yWouldM(rows) {
   const g = {};
   for (const r of rows || []) { const p = (r.plans || {}).Y; if (!p || p.why == null) continue;
-    const L = (p.legs || []).length ? p.legs : (p.alt || []), c = L.reduce((a, l) => a + (+l.y || 0), 0), t = L.reduce((a, l) => a + (+l.r || 0), 0); if (!c) continue;
+    const L = (p.legs || []).length ? p.legs : (p.alt || p.altM || []), c = L.reduce((a, l) => a + (+l.y || 0), 0), t = L.reduce((a, l) => a + (+l.r || 0), 0); if (!c) continue;
     const x = g[p.why] || (g[p.why] = { n: 0, hit: 0, cost: 0, ret: 0 }); x.n++; x.cost += c; x.ret += t; x.hit += t > 0 ? 1 : 0; }
   const L = Object.entries(g); if (!L.length) return '';
   return `<div class="tw tbox"><b>アプリ×AIで買わなかったレース（もし買っていたら・外れも全部）</b>` +
