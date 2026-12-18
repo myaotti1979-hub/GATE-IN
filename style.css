@@ -5,6 +5,7 @@
   --bg: #eceff2; --card: #ffffff; --ink: #0b1117; --muted: #38434f; --line: #a3afbc; --line2: #d3d9e0; --head: #e2e7ed; --chip: #e5eaef;
   --w: #c4122f; --wbg: #fdeaee; --k: #7a5600; --kline: #b07d00; --kbg: #fff3d1; --kfill: #b07d00; --onk: #ffffff;
   --win: #06763a; --winbg: #e2f4e9; --lose: #b42318; --blue: #1f5fd1; --onblue: #ffffff; --skip: #5b6672;
+  --w5: #0f766e; --onw5: #ffffff;
   --topbg: #101418; --topink: #ffffff; --topok: #7be3a4; --topng: #ff9a8f;
 }
 @media (prefers-color-scheme: dark) {
@@ -13,6 +14,7 @@
     --bg: #0a0f15; --card: #151d27; --ink: #f3f6f9; --muted: #bcc7d2; --line: #4a5a6f; --line2: #2b3747; --head: #1f2a37; --chip: #263445;
     --w: #ff6b80; --wbg: #3b1820; --k: #ffd06a; --kline: #d9a520; --kbg: #3a2f12; --kfill: #e0a800; --onk: #111111;
     --win: #55e39a; --winbg: #11331f; --lose: #ff7b6c; --blue: #7fb0ff; --onblue: #0a0f15; --skip: #9aa6b2;
+    --w5: #4fd1c5; --onw5: #0a0f15;
     --topbg: #000000;
   }
 }
@@ -21,6 +23,7 @@
   --bg: #0a0f15; --card: #151d27; --ink: #f3f6f9; --muted: #bcc7d2; --line: #4a5a6f; --line2: #2b3747; --head: #1f2a37; --chip: #263445;
   --w: #ff6b80; --wbg: #3b1820; --k: #ffd06a; --kline: #d9a520; --kbg: #3a2f12; --kfill: #e0a800; --onk: #111111;
   --win: #55e39a; --winbg: #11331f; --lose: #ff7b6c; --blue: #7fb0ff; --onblue: #0a0f15; --skip: #9aa6b2;
+  --w5: #4fd1c5; --onw5: #0a0f15;
   --topbg: #000000;
 }
 * { box-sizing: border-box; }
@@ -106,12 +109,16 @@ main { padding: 12px 12px 40px; max-width: 640px; margin: 0 auto; }
 .bd.miss { background: #555f69; color: #fff; }
 .bd.wait { background: var(--card); color: var(--ink); border: 1.5px solid var(--line); }
 .bd.ref { background: var(--blue); color: var(--onblue); }
+.bd.win5 { background: var(--w5); color: var(--onw5); }   /* WIN5（v64）。.w5 は枠5の色なので使わない */
+.bd.bad { background: var(--lose); color: #fff; }
 
 /* これから買う予定・買った馬券のカード */
 .tl { background: var(--card); border: 2px solid var(--line); border-radius: 14px; padding: 11px 14px 12px; margin-bottom: 10px; }
 .tl.w { border-color: var(--w); }
 .tl.k { border-color: var(--kline); }
 .tl.hit { border-color: var(--win); }
+.tl.win5c { border-color: var(--w5); border-width: 2.5px; }
+.tl > .sub { font-size: 13.5px; color: var(--muted); margin-top: 2px; }
 .tl .h { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 .tl .tm { font-size: 20px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; }
 .tl .bds { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }

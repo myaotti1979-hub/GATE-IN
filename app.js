@@ -541,13 +541,14 @@ function renderToday() {
   }
   // プランの買う予定（家のPCの見込み。2026/10/24）
   const pj = today ? projOf(X) : null, prs = pj ? projRows(X) : [], pbuy = prs.filter(x => x.buy), prest = prs.filter(x => !x.buy && !x.sh);
+  const w5 = today ? w5Info(X) : null, w5t = w5 && w5.buy && w5.t0 != null && now < w5.t0 - 7 ? w5.t0 - 12 : null;   // WIN5 の購入予定（v64）
   // ---- 収支のまとめ ----
   const pl = ret - cost;
-  const nextUp = [up[0] && { t: up[0].t, k: up[0].k }, pbuy[0] && { t: tmin(pbuy[0].at) ?? 9999, k: pbuy[0].k }].filter(Boolean).sort((a, b) => a.t - b.t)[0];
+  const nextUp = [up[0] && { t: up[0].t, k: up[0].k }, pbuy[0] && { t: tmin(pbuy[0].at) ?? 9999, k: pbuy[0].k }, w5t != null && { t: w5t, w5: true }].filter(Boolean).sort((a, b) => a.t - b.t)[0];
   const mini = today
     ? [plOn.length && !wOn ? ['プラン', `${nPlan}R<small>${esc(plOn.map(p => p.title).join('・'))}</small>`] : ['勝負レースW', wOn ? `${nW} / ${cap == null ? '−' : cap}R` : 'OFF'],
        ...(kOn ? [['複勝転がし', K ? `${yen(K.bank || 0)}` : '朝に決める']] : []),   // 買わない日は出さない（2026/11/3）
-       nextUp ? ['次に買う', `${hhmm(nextUp.t)}<small>${esc(meta(X, nextUp.k).track)}${meta(X, nextUp.k).no}R</small>`]
+       nextUp ? ['次に買う', nextUp.w5 ? `${hhmm(nextUp.t)}<small>WIN5</small>` : `${hhmm(nextUp.t)}<small>${esc(meta(X, nextUp.k).track)}${meta(X, nextUp.k).no}R</small>`]
          : nd && plOn.length ? ['次の判断', `${hhmm(Math.floor(nd.at))}<small>${esc(meta(X, nd.k).track)}${meta(X, nd.k).no}R</small>`] : ['当たり', `${hits} / ${bought.length}R`],
        ...(kOn ? [] : [nextUp || (nd && plOn.length) ? ['当たり', `${hits} / ${bought.length}R`] : ['見送り', `${skips.length}R`]])]
     : [['買ったレース', `${bought.length}R`], ['当たり', `${hits}R`], ['見送り', `${skips.length}R`]];
@@ -567,6 +568,7 @@ function renderToday() {
   // ---- これから買う予定 ----
   if (today) {
     h += `<div class="sh"><h2>これから買う予定</h2><span>発走の順</span></div>`;
+    if (w5) h += w5Card(X, w5);   // WIN5 の購入予定は別の枠でいちばん上（v64）
     if (plOn.length) h += `<div class="tl"><div class="h"><div class="tm">${nd ? hhmm(Math.floor(nd.at)) : ''}</div><div class="bds">${plOn.map(p => `<span class="bd ref"${plSty(p.title)}>${esc(p.title)}</span>`).join('')}</div></div>` +
       `<div class="rn">${nd ? `次の判断：${rTitle(meta(X, nd.k))}<small>締切 ${hhmm(nd.close)}</small>` : '今日の判断はこれで終わりです'}</div>` +
       `<div class="sub">${pj ? `下は家のPCの見込みです（保存した最新の予想 ${esc(pj.saved || '—')} を、自動投票と同じ決め方に当てはめたもの・${esc(pj.at || '')} 計算）。締切の約1分40秒前に、そのときの予想とオッズで決め直します。新馬戦は買いません。` : `${esc(plOn.map(p => p.title).join('・'))} は、各レースの締切の約1分40秒前に、そのときのオッズで買うか決めます。前もって決まった予定はありません（新馬戦は買いません）。`}${offTxt(wOn, kOn)}</div></div>`;
@@ -578,7 +580,7 @@ function renderToday() {
         return `<li><b>${esc(x.at)}</b> ${rTitle(meta(X, x.k))}<span class="sub">${confTxt(x)}${ws.length ? '・' + esc(ws.join('・')) : ''}</span>${al.length ? `<div class="sub" style="color:var(--ink)">買うなら：${esc(al.join('・'))}</div>` : ''}</li>`; }).join('')}</ul>`);
     }
     if (up.length) h += up.map(u => upCard(X, u)).join('');
-    else if (wOn || !plOn.length) { const off = plOn.length ? '' : offTxt(wOn, kOn); h += `<p class="empty">${wOn && W && (W.cands || []).length ? '今のオッズで買う予定のレースはありません' : 'いまのところ買う予定のレースはありません'}${off ? '。' + off : ''}</p>`; }
+    else if ((wOn || !plOn.length) && !w5) { const off = plOn.length ? '' : offTxt(wOn, kOn); h += `<p class="empty">${wOn && W && (W.cands || []).length ? '今のオッズで買う予定のレースはありません' : 'いまのところ買う予定のレースはありません'}${off ? '。' + off : ''}</p>`; }
     if (others.length) h += fold('t.others', `ほかのWの候補 ${others.length}R`, '今のままなら見送り', others.map(u => upCard(X, u)).join(''));
     // 基準にあと少しのレース（これから候補になるかも）を2つ（2026/10/11 ご要望：見送りの一覧の代わりに）。W がオフの日は出さない（2026/10/24）
     const near = wOn ? ((W && W.near) || []).filter(x => !(W.races || {})[x.key]) : [];
@@ -704,13 +706,46 @@ function bcHtml(X) {   // 勝負レース B・C（記録だけ。実際には買
     '<p class="sub">B・C は比べるための記録で、実際には買っていません。</p>';
   return fold('t.bc', '記録だけの比較（B・C）', `${bp.length + cp.length}R`, body);
 }
+// WIN5 の購入予定（v64・2026/12/19 ユーザー「WIN5を購入予定の場合は購入予定にwin5の購入予定を分かり易く別に出して」）：
+//   今日、家のPCの自動投票の設定で WIN5 を選んでいるとき（か、その日に自動投票の WIN5 の記録があるとき）、「これから買う予定」のいちばん上に別の枠で出す。
+//   買う時刻＝1レース目の発走の12分前から（家のPCの win5buy.py・遅くとも7分前まで。即PAT の締切は5分前）。状態は WIN5 の記録（win5/日付.json の buy）と設定から（PC の w5PlanHtml と同じ）
+const W5_BAD = ['エラー', '要確認', '時間切れ', '資金不足'];
+function w5Info(X) {
+  const W = X.w5, p = W && W.legs && (W.plans || {}).hit; if (!p) return null;
+  const se = (S.status || {}).settings || {}, today = X.d === todayStr(), B = W.buy || null;
+  if (!B && !(today && se.planW5)) return null;   // 買う設定でない日・自動投票の記録の無い日は出さない（下の WIN5 の欄だけ）
+  const t0 = tmin((W.legs[0] || {}).time), now = nowMin();
+  let st, c = '', late = false;
+  if (B) { st = B.status === '購入済み' ? '購入しました' : B.status === '記録のみ' ? '記録だけ（買っていません）' : B.status; c = B.status === '購入済み' ? 'hit' : W5_BAD.includes(B.status) ? 'bad' : 'wait'; }
+  else if (t0 != null && now >= t0 - 5) { st = '締切を過ぎました（買っていません）'; c = 'bad'; late = true; }
+  else if (!se.enabled) { st = '自動投票が止まっています'; c = 'bad'; }
+  else if (se.paper || !se.w5_verified) { st = '記録だけの予定'; c = 'wait'; }
+  else { st = '買う予定'; c = 'win5'; }
+  return { W, p, B, t0, st, c, late, buy: !B && c === 'win5' };
+}
+function w5Card(X, I) {   // 今日のタブ：WIN5 の購入予定（別の枠）
+  const { W, p, B, t0, st, c } = I, se = (S.status || {}).settings || {};
+  const tm = B && B.at ? String(B.at).slice(0, 5) : t0 != null ? hhmm(t0 - 12) : '';
+  const why = B ? (B.why || '') : se.paper ? '買わずに記録だけの設定です' : !se.w5_verified ? 'WIN5 の購入テストがまだです' : '';
+  const legs = W.legs.map((l, i) => { const pk = p.picks[i] || [];
+    return `<div class="l"><span><b>${i + 1}.</b> ${esc(l.name || '')} <small class="nw">${esc(l.time || '')}</small></span><span>${pk.map(h => +h.no).join('・')}</span></div>` +
+      `<div class="who">${pk.map(h => `<span class="nw">${+h.no} ${esc(h.name || '')}</span>`).join('・')}</div>`; }).join('');
+  const win = t0 != null ? `${hhmm(t0 - 12)}〜${hhmm(t0 - 7)}` : '', w1 = `1レース目 ${esc((W.legs[0] || {}).time || '')} 発走の12〜7分前`;
+  const when = B ? (B.at ? `${esc(String(B.at).slice(0, 5))} に自動投票` : '') : I.late ? (win ? `買う時刻（${win}）を過ぎました` : '') : !se.enabled ? (win ? `買う時刻 ${win}（${w1}）` : '') : win ? `${win} に${I.buy ? '買います' : '記録します（買いません）'}（${w1}）` : `1レース目の発走の12〜7分前に${I.buy ? '買います' : '記録します（買いません）'}`;
+  return `<div class="tl win5c"><div class="h"><div class="tm">${esc(tm)}</div><div class="bds"><span class="bd win5">WIN5</span><span class="bd ${c}">${esc(st)}</span></div></div>` +
+    `<div class="rn">WIN5 ${B && B.points ? B.points : p.points}点・${yen(B && B.cost ? B.cost : p.cost)}<small>1点100円</small></div>` +
+    `<div class="sub">${[when, why ? esc(why) : '', B && B.status === '要確認' ? '即PAT の投票履歴で WIN5 を確かめてください' : '', !B && c === 'bad' && !se.enabled ? '家のPCの自動投票を「開始」にすると買います' : ''].filter(Boolean).join('・')}</div>` +
+    `<div class="tk">${legs}<div class="x">${B ? '買ったとき（記録したとき）の買い目です。' : `${esc(W.made || '')} 時点の買い目です。買うときに、そのときの予想で作り直します。`}${W.known ? '' : '対象の5レースはまだ推定です。'}結果は下の「WIN5」の欄。</div></div></div>`;
+}
 function win5Html(X) {
   const W = X.w5; if (!W || !W.legs) return '';
   const p = W.plans && W.plans.hit; if (!p) return '';
   const pc = v => v == null ? '-' : (v * 100 >= 10 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
+  const se = (S.status || {}).settings || {}, B = W.buy || null, today = X.d === todayStr();
+  const hTag = B ? (B.status === '購入済み' ? '自動投票で購入' : B.status === '記録のみ' ? '自動投票は記録だけ' : '自動投票：' + B.status) : today && se.planW5 ? '自動投票で買う設定' : '見るだけ';   // v64：「手動」の文をやめた
   const body = `<ul class="lst">${W.legs.map((l, i) => `<li><b>${i + 1}. ${esc(l.name)}</b><span class="sub">${(p.picks[i] || []).map(h => `${h.no} ${esc(h.name || '')}`).join('・')}</span></li>`).join('')}</ul>` +
-    `<p class="sub">5つとも当たる確率 ${pc(p.hit)}・${esc(W.made || '')}時点${W.known ? '' : '（対象は推定）'}。締切は1レース目（${esc(W.close || '')} 発走）の前。購入は手動です。</p>`;
-  return fold('t.w5', 'WIN5（手動）', `${p.points}点・${yen(p.cost)}`, body);
+    `<p class="sub">5つとも当たる確率 ${pc(p.hit)}・${esc(W.made || '')}時点${W.known ? '' : '（対象は推定）'}。締切は1レース目（${esc(W.close || '')} 発走）の5分前。${B ? '' : today && se.planW5 ? '家のPCの自動投票が1レース目の発走の12〜7分前に買います。' : '自動投票の設定で WIN5 を選んだ日だけ買います。'}</p>`;
+  return fold('t.w5', `WIN5（${hTag}）`, `${B && B.points ? B.points : p.points}点・${yen(B && B.cost ? B.cost : p.cost)}`, body);
 }
 // 保存した予想の買い目を100円ずつ買った場合の成績（買い方ごと）。結果と払戻が出たレースだけ
 function predStats(X, venue) {
@@ -1609,6 +1644,7 @@ function renderSetting() {
     <tr><td>勝負レースWなど</td><td>${esc(types)}</td></tr>
     <tr><td>新馬戦</td><td>買わない</td></tr>
     ${se.korogashi && !se.paper ? '<tr><td>複勝転がし</td><td><b class="plus">買う</b>（1,000円から・1日5R・負けの上限の外）</td></tr>' : ''}
+    ${se.planW5 ? `<tr><td>WIN5</td><td>${se.paper || !se.w5_verified ? '<b>記録だけ</b>' : '<b class="plus">買う</b>'}（アプリの WIN5 の買い目・24点まで・1点100円・1レース目の発走の12〜7分前・負けの上限の外）${!se.w5_verified ? '<br><span class="sub">WIN5 の購入テストがまだなので、記録だけです</span>' : ''}</td></tr>` : ''}
     <tr><td>1日の負けの上限</td><td>${se.dayLoss ? yen(se.dayLoss) + '<br><span class="sub">W とプランの合計</span>' : 'なし'}</td></tr>
     <tr><td>判断の時刻</td><td>締切（発走の${off ?? '-'}分前）の約1分40秒前</td></tr>
     <tr><td>いまの状態</td><td>${esc(stateMsg(st, S.D[todayStr()], se) || sa.need || '-')}</td></tr></table></div>
