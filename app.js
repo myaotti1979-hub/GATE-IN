@@ -141,7 +141,7 @@ const S = {
   idx: null, days: [], day: null, D: {}, status: null, hb: null, loadedAt: 0,
   tab: storeGet('gatein_tab2') || 'today', venue: storeGet('gatein_venue') || '', race: {},
   fold: jsonGet('gatein_vfold', {}), pdAll: storeGet('gatein_pdall2') === 'all', tcOn: storeGet('gatein_tc') !== '0', pl: null, rv: {},
-  rsub: storeGet('gatein_rsub') === 'pdk' ? 'pdk' : 'pred', rvSub: ['study', 'study2'].includes(storeGet('gatein_rvsub')) ? storeGet('gatein_rvsub') : 'day', s2Pop: storeGet('gatein_s2pop') || 'all', s2F: storeGet('gatein_s2f') || 'cd',
+  rsub: storeGet('gatein_rsub') === 'pdk' ? 'pdk' : 'pred', rvSub: ['study', 'study2', 'ychk'].includes(storeGet('gatein_rvsub')) ? storeGet('gatein_rvsub') : 'day', s2Pop: storeGet('gatein_s2pop') || 'all', s2F: storeGet('gatein_s2f') || 'cd',
   stMode: storeGet('gatein_stmode') === 'sign' ? 'sign' : 'ctx', stCtx: storeGet('gatein_stctx') || 'all:全部', stSign: storeGet('gatein_stsign') || 'top', stPop: storeGet('gatein_stpop') || 'all', stLow: storeGet('gatein_stlow') === '1-5' ? '1-5' : '1-3', stTp: storeGet('gatein_sttp') || 'all', pkSort: ['no', 'gap', 'fin'].includes(storeGet('gatein_pksort')) ? storeGet('gatein_pksort') : 'rank'
 };
 const foldOpen = (id, def) => S.fold[id] == null ? !!def : !!S.fold[id];
@@ -197,7 +197,8 @@ async function loadIndex() {
   S.idx = { log: byDay(lg), logAi: byDay(la), res: byDay(rs), sb: byDay(sb), w5: byDay(w5), cd: byDay(cd), pd: byDay(pd), pdk: byDay(pdk), rv: byDay(rv),
     cdBig: byDay(cd, 6000), resBig: byDay(rs, 2000), pdBig: byDay(pd, 6000), rvTotal: ((rv || []).find(f => f.name === 'total.json') || {}).id,
     study: ((imp || []).find(f => f.name === 'pdkstudy.json') || {}).id, studyAt: ((imp || []).find(f => f.name === 'pdkstudy.json') || {}).modifiedTime || '',
-    study2: ((imp || []).find(f => f.name === 'study2.json') || {}).id, study2At: ((imp || []).find(f => f.name === 'study2.json') || {}).modifiedTime || '' };
+    study2: ((imp || []).find(f => f.name === 'study2.json') || {}).id, study2At: ((imp || []).find(f => f.name === 'study2.json') || {}).modifiedTime || '',
+    ychk: ((imp || []).find(f => f.name === 'yomichk.json') || {}).id, ychkAt: ((imp || []).find(f => f.name === 'yomichk.json') || {}).modifiedTime || '' };   // 読みの点検（v65・2026/12/19）
   const [hb, st] = await Promise.all([readJson((top.find(f => f.name === 'heartbeat.json') || {}).id), readJson(((ab || []).find(f => f.name === 'status.json') || {}).id)]);
   S.hb = hb; S.status = st; S.loadedAt = Date.now();
   renderHome();
@@ -1308,10 +1309,60 @@ async function plAllFill() {
 }
 
 // ============ 反省会 ============
+// 読みの点検（v65・2026/12/19・資料127 の 9.。ユーザー 00:51「相変わらず反省会が中途半端すぎる…ありとあらゆることを確認チェックしなさい」）：
+//   家のPCの yomichk.py が開催ごとに作る improve/yomichk.json を見るだけ。本番（10/24〜・全部）と 1〜8月（作り直さない物差し）を同じ数え方で並べる
+const YCM_MISS = { nokick: '位置どおり・上がり7位以下（脚が出ない）', back: '位置が予想より後ろ', short: '上がり1〜3位なのに届かない', other: 'ほか' };
+function ychkHtml(Y) {
+  if (!Y || !Y.live) return '<p class="empty">まだありません。家のPCで GATE IN を新しくしたあと、次の開催の反省会ができたときに自動で作ります。</p>';
+  const L = Y.live, A = Y.ref || {}, md = d => d ? `${+String(d).slice(4, 6)}/${+String(d).slice(6, 8)}` : '';
+  const Pc = v => v == null ? '-' : Math.round(v * 100) + '%', F2 = v => v == null ? '-' : (+v).toFixed(2), F3 = v => v == null ? '-' : (+v).toFixed(3);
+  const pt = v => v == null ? '-' : `<b class="${v > 0 ? 'plus' : v < 0 ? 'minus' : ''}">${v > 0 ? '+' : ''}${(v * 100).toFixed(1)}</b>`;
+  const tb = (head, rows) => `<div class="tw"><div class="scroll"><table class="st2"><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</table></div></div>`;
+  const cand = Y.cand || [], ty = (L.miss || {}).types || {}, tyA = (A.miss || {}).types || {};
+  let h = `<div class="tw stbox"><div class="sth">本番 <b>${md(Y.from)}〜${md(Y.last)}・${L.races}R</b>・1〜8月 <b>${A.races || '-'}R</b>（${esc(Y.at || '')} 作成）</div>` +
+    `<p class="sub">どちらも今の式で数え直した数（新馬戦と9頭以下は入れない・オッズと人気は使わない）。2つの期間で同じ向きにはっきりずれたものだけが「直す候補」です。</p>` +
+    `<ul class="lst stl"><li>自信：◎ 見込み ${Pc((L.ho || {}).P)} → 実際 ${Pc((L.ho || {}).Y)}（1〜8月 ${Pc((A.ho || {}).P)} → ${Pc((A.ho || {}).Y)}）</li>` +
+    `<li>沈んだ◎ ${(L.miss || {}).sunk || 0}頭：脚が出ない ${Pc(ty.nokick)}・位置が後ろ ${Pc(ty.back)}（1〜8月 ${Pc(tyA.nokick)}・${Pc(tyA.back)}）</li>` +
+    `<li>天井：実際の位置とペースが分かっても並びの当たり ${F3((L.ceil || {}).P)} → ${F3((L.ceil || {}).pos)}・上がりまで分かれば ${F3((L.ceil || {}).l3)}</li>` +
+    `<li>直す候補：${cand.length ? cand.map(c => `<b>${esc(c.what)}</b>`).join('・') : 'なし'}</li></ul></div>`;
+  const band = s => b => { const x = (s.bands || []).find(v => v.band === b); return x ? `${Pc(x.hoP)}→${Pc(x.hoY)}<br><small>${x.races}R・並び ${F2(x.auc)}</small>` : '-'; };
+  h += '<h3 class="s">1. 自信の当たり（◎の見込み→実際）</h3>' + tb(['帯', '本番', '1〜8月'], ['〜50%', '50〜60%', '60〜70%', '70〜80%', '80%〜'].map(b => [b, band(L)(b), band(A)(b)]));
+  const pc = s => s.pace || {}, hb = s => ((s.pos || {}).hana || []).find(v => v.bin === '0.30〜');
+  h += '<h3 class="s">2. 展開の読み</h3>' + tb(['', '本番', '1〜8月'], [
+    ['ペースの相関（芝／ダ）', `${F2(pc(L).corr)}<br><small>${F2((pc(L).turf || {}).corr)}／${F2((pc(L).dirt || {}).corr)}</small>`, `${F2(pc(A).corr)}<br><small>${F2((pc(A).turf || {}).corr)}／${F2((pc(A).dirt || {}).corr)}</small>`],
+    ['ペースの区分の当たり', `${Pc(pc(L).hit)}<br><small>いつも多い区分 ${Pc(pc(L).base)}</small>`, `${Pc(pc(A).hit)}<br><small>${Pc(pc(A).base)}</small>`],
+    ['ハイの見込み35%以上', (pc(L).cal || {}).H ? `${Pc(pc(L).cal.H.pred)}→${Pc(pc(L).cal.H.act)}` : '-', (pc(A).cal || {}).H ? `${Pc(pc(A).cal.H.pred)}→${Pc(pc(A).cal.H.act)}` : '-'],
+    ['1角の位置の並び', F2((L.pos || {}).corr), F2((A.pos || {}).corr)],
+    ['ハナ（見込み30%以上）', hb(L) ? `${Pc(hb(L).pred)}→${Pc(hb(L).act)}` : '-', hb(A) ? `${Pc(hb(A).pred)}→${Pc(hb(A).act)}` : '-'],
+    ['上がり3Fの並び', F2((L.l3 || {}).corr), F2((A.l3 || {}).corr)],
+    ['天井（P→＋位置ペース→＋上がり）', `${F3((L.ceil || {}).P)}→${F3((L.ceil || {}).pos)}<br><small>→${F3((L.ceil || {}).l3)}</small>`, `${F3((A.ceil || {}).P)}→${F3((A.ceil || {}).pos)}<br><small>→${F3((A.ceil || {}).l3)}</small>`]]);
+  const mi = s => s.miss || {};
+  h += '<h3 class="s">3. 外れの型</h3>' + tb(['', '本番', '1〜8月'], [
+    ...Object.keys(YCM_MISS).map(k => [`沈んだ◎：${YCM_MISS[k]}`, Pc((mi(L).types || {})[k]), Pc((mi(A).types || {})[k])]),
+    ['穴馬（7番目以下で3着内）：予想より前に行った', `${Pc(mi(L).upFwd)}<br><small>来なかった馬 ${Pc(mi(L).nonFwd)}</small>`, `${Pc(mi(A).upFwd)}<br><small>${Pc(mi(A).nonFwd)}</small>`],
+    ['穴馬：上がり1〜3位', `${Pc(mi(L).upKick)}<br><small>来なかった馬 ${Pc(mi(L).nonKick)}</small>`, `${Pc(mi(A).upKick)}<br><small>${Pc(mi(A).nonKick)}</small>`]]);
+  const fac = Object.entries(L.factors || {}).map(([k, f]) => { const fa = ((A.factors || {})[k] || {}).rows || {};
+    return `<h4 class="s" style="font-size:14px">${esc(f.lab)}</h4>` + tb(['', '本番', '1〜8月'], Object.entries(f.rows).map(([c, v]) => { const w = fa[c];
+      const st = w && v.se && w.se && v.n >= 100 && Math.sign(v.d) === Math.sign(w.d) && Math.abs(v.d / v.se) >= 1.5 && Math.abs(w.d / w.se) >= 1.5 ? ' ★' : '';
+      return [esc(c) + st, `${pt(v.d)}<br><small>${v.n}頭</small>`, w ? `${pt(w.d)}<br><small>${w.n}頭</small>` : '-']; })); }).join('');
+  h += fold('rv.ychkFac', '4. 材料ごとの「実際−見込み」（点）', '★＝2つの期間でそろった', fac + '<p class="sub">＋＝アプリがその馬たちを低く見ていた・−＝高く見ていた。</p>');
+  const parts = Object.entries(L.parts || {}).map(([k, p]) => { const pa = ((A.parts || {})[k] || {}).rows || {};
+    const cell = v => !v ? '-' : v.rel != null ? `${F2(v.rel)}<br><small>${v.races}R・◎${Pc(v.hoP)}→${Pc(v.hoY)}</small>` : `<small>${v.races}R</small>`;
+    return `<h4 class="s" style="font-size:14px">${esc(p.lab)}</h4>` + tb(['', '本番', '1〜8月'], Object.entries(p.rows).map(([c, v]) => [esc(c), cell(v), cell(pa[c])])); }).join('');
+  h += fold('rv.ychkPart', '5. 条件ごとの並びの鋭さ（全体＝1）', '1より大きい＝見込みが平たすぎ', parts);
+  const fx = (s, k) => { const v = (s.fix || {})[k]; return v && v.coef != null ? `${F2(v.coef)}<br><small>±${F2(v.se)}・${v.n}頭</small>` : v ? `<small>${v.n}頭</small>` : '-'; };
+  h += '<h3 class="s">6. 直しの効き（1＝ちょうどよい）</h3>' + tb(['', '本番', '1〜8月'], [['位置×ペース', 'ppF'], ['前走の内外', 'tripF'], ['前走の流れ（12/14〜）', 'flowF'], ['前走のレースの強さ（12/17〜）', 'lvF']].map(([l, k]) => [l, fx(L, k), fx(A, k)]));
+  if (L.ai) h += `<h3 class="s">7. AI の印</h3><div class="tw stbox"><p class="sub">AI の記録のある ${L.ai.races}R：◎がアプリと同じ ${Pc(L.ai.same)}。ちがった ${L.ai.dif}R の◎の3着内：AI ${Pc(L.ai.aiY)}・アプリ ${Pc(L.ai.appY)}</p></div>`;
+  return h;
+}
 async function renderReview() {
   const I = S.idx || {}, days = Object.keys(I.rv || {}).sort().reverse();
-  const sub = `<div class="rsub three"><button type="button" data-rvsub="day" class="${S.rvSub === 'day' ? 'on' : ''}">この日の反省会</button><button type="button" data-rvsub="study" class="${S.rvSub === 'study' ? 'on' : ''}">勉強ノート<small>パドック</small></button><button type="button" data-rvsub="study2" class="${S.rvSub === 'study2' ? 'on' : ''}">勉強ノート<small>位置・ペース・調教・コメント</small></button></div>`;
+  const sub = `<div class="rsub three four"><button type="button" data-rvsub="day" class="${S.rvSub === 'day' ? 'on' : ''}">この日の反省会</button><button type="button" data-rvsub="ychk" class="${S.rvSub === 'ychk' ? 'on' : ''}">読みの点検<small>自信・展開・外れ</small></button><button type="button" data-rvsub="study" class="${S.rvSub === 'study' ? 'on' : ''}">勉強ノート<small>パドック</small></button><button type="button" data-rvsub="study2" class="${S.rvSub === 'study2' ? 'on' : ''}">勉強ノート<small>位置・ペース・調教</small></button></div>`;
   $('#rvDay').parentElement.hidden = S.rvSub !== 'day';
+  if (S.rvSub === 'ychk') {   // 読みの点検（v65・2026/12/19・資料127。家のPCの yomichk.py が開催ごとに作る）
+    if (S.rv._ychk === undefined || S.rv._ychkAt !== I.ychkAt) { $('#review').innerHTML = sub + '<p class="empty">読み込み中…</p>'; S.rv._ychk = I.ychk ? await readJson(I.ychk) : null; S.rv._ychkAt = I.ychkAt; }
+    $('#review').innerHTML = sub + ychkHtml(S.rv._ychk); return;
+  }
   if (S.rvSub === 'study2') {
     if (S.rv._study2 === undefined || S.rv._study2At !== I.study2At) { $('#review').innerHTML = sub + '<p class="empty">読み込み中…</p>'; S.rv._study2 = await readJson(I.study2); S.rv._study2At = I.study2At; }
     $('#review').innerHTML = sub + study2Html(S.rv._study2); return;
