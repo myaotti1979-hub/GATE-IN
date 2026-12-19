@@ -544,7 +544,9 @@ function renderToday() {
   }
   // プランの買う予定（家のPCの見込み。2026/10/24）
   const pj = today ? projOf(X) : null, prs = pj ? projRows(X) : [], pbuy = prs.filter(x => x.buy), prest = prs.filter(x => !x.buy && !x.sh);
-  const w5 = today ? w5Info(X) : null, w5t = w5 && w5.buy && w5.t0 != null && now < w5.t0 - 7 ? w5.t0 - 12 : null;   // WIN5 の購入予定（v64）
+  const w5any = w5Info(X), w5 = today ? w5any : null, w5t = w5 && w5.buy && w5.t0 != null && now < w5.t0 - 7 ? w5.t0 - 12 : null;   // WIN5 の購入予定（v64）
+  // 「これから買う予定」に出すのは、まだ買っていなくて締切の前のときだけ（買ったあと・締切のあと・エラーは下の「買った馬券」へ。v69・2026/12/19 19:58 ユーザー「レースとっくに終わってるのにこれからになったまま」）
+  const w5Up = w5 && (!w5.B || w5.B.status === '送信中') && !w5.late ? w5 : null, w5Done = w5any && !w5Up && (w5any.B || w5any.late) ? w5any : null;
   // ---- 収支のまとめ ----
   // その日に自動投票で買った WIN5 も足す（v67・2026/12/19 18:23 ユーザー「今日の収支にはwin5入れないとおかしい　ただし　追加レースとかの判断は別」・18:24「負けの上限もwin5は無視して」）。
   //   家のPCの写し autobet/w5hist.json の行（返還も数えた払戻）。追加の判断・負けの上限・収支のタブの表（回収率）には入れない
@@ -576,7 +578,7 @@ function renderToday() {
   // ---- これから買う予定 ----
   if (today) {
     h += `<div class="sh"><h2>これから買う予定</h2><span>発走の順</span></div>`;
-    if (w5) h += w5Card(X, w5);   // WIN5 の購入予定は別の枠でいちばん上（v64）
+    if (w5Up) h += w5Card(X, w5Up);   // WIN5 の購入予定は別の枠でいちばん上（v64）。買ったあとは「買った馬券」へ（v69）
     if (plOn.length) h += `<div class="tl"><div class="h"><div class="tm">${nd ? hhmm(Math.floor(nd.at)) : ''}</div><div class="bds">${plOn.map(p => `<span class="bd ref"${plSty(p.title)}>${esc(p.title)}</span>`).join('')}</div></div>` +
       `<div class="rn">${nd ? `次の判断：${rTitle(meta(X, nd.k))}<small>締切 ${hhmm(nd.close)}</small>` : '今日の判断はこれで終わりです'}</div>` +
       `<div class="sub">${pj ? `下は家のPCの見込みです（保存した最新の予想 ${esc(pj.saved || '—')} を、自動投票と同じ決め方に当てはめたもの・${esc(pj.at || '')} 計算）。締切の約1分40秒前に、そのときの予想とオッズで決め直します。新馬戦は買いません。` : `${esc(plOn.map(p => p.title).join('・'))} は、各レースの締切の約1分40秒前に、そのときのオッズで買うか決めます。前もって決まった予定はありません（新馬戦は買いません）。`}${offTxt(wOn, kOn)}</div></div>`;
@@ -588,7 +590,7 @@ function renderToday() {
         return `<li><b>${esc(x.at)}</b> ${rTitle(meta(X, x.k))}<span class="sub">${confTxt(x)}${ws.length ? '・' + esc(ws.join('・')) : ''}</span>${al.length ? `<div class="sub" style="color:var(--ink)">買うなら：${esc(al.join('・'))}</div>` : ''}</li>`; }).join('')}</ul>`);
     }
     if (up.length) h += up.map(u => upCard(X, u)).join('');
-    else if ((wOn || !plOn.length) && !w5) { const off = plOn.length ? '' : offTxt(wOn, kOn); h += `<p class="empty">${wOn && W && (W.cands || []).length ? '今のオッズで買う予定のレースはありません' : 'いまのところ買う予定のレースはありません'}${off ? '。' + off : ''}</p>`; }
+    else if ((wOn || !plOn.length) && !w5Up) { const off = plOn.length ? '' : offTxt(wOn, kOn); h += `<p class="empty">${wOn && W && (W.cands || []).length ? '今のオッズで買う予定のレースはありません' : 'いまのところ買う予定のレースはありません'}${off ? '。' + off : ''}</p>`; }
     if (others.length) h += fold('t.others', `ほかのWの候補 ${others.length}R`, '今のままなら見送り', others.map(u => upCard(X, u)).join(''));
     // 基準にあと少しのレース（これから候補になるかも）を2つ（2026/10/11 ご要望：見送りの一覧の代わりに）。W がオフの日は出さない（2026/10/24）
     const near = wOn ? ((W && W.near) || []).filter(x => !(W.races || {})[x.key]) : [];
@@ -596,8 +598,9 @@ function renderToday() {
     if (W && wOn) h += `<p class="foot2">Wは、締切の約1分40秒前に最新のオッズで買うかどうかを決めます。${W.candsAt ? `候補は ${esc(W.candsAt)} の計算。` : ''}1日${cap == null ? '何R' : cap + 'R'}まで。</p>`;
   }
   // ---- 買った馬券 ----
-  h += `<div class="sh"><h2>買った馬券</h2><span>${bought.length}R</span></div>`;
-  h += bought.length ? bought.map(x => boughtCard(X, x)).join('') : `<p class="empty">${today ? 'まだありません。買ったら、ここに券種・組・金額・結果が出ます' : 'この日に買った馬券はありません'}</p>`;
+  h += `<div class="sh"><h2>買った馬券</h2><span>${bought.length}R${w5Done && w5Done.B && w5Done.B.status === '購入済み' ? '・WIN5' : ''}</span></div>`;
+  if (w5Done) h += w5Card(X, w5Done);   // WIN5（買ったあと・結果・エラー・締切を過ぎた）はここ（v69）
+  h += bought.length ? bought.map(x => boughtCard(X, x)).join('') : w5Done ? '' : `<p class="empty">${today ? 'まだありません。買ったら、ここに券種・組・金額・結果が出ます' : 'この日に買った馬券はありません'}</p>`;
   if (fails.length) h += fails.map(x => `<div class="tl w"><div class="h"><div class="tm">${esc(x.m.time || '')}</div><div class="bds"><span class="bd w">買えなかった${x.ai ? '（AIの買い目）' : ''}</span></div></div><div class="rn">${rTitle(x.m)}</div><div class="x minus">${esc(x.e.error)}</div></div>`).join('');
   h += chkListHtml(X);
   // ---- 折りたたみ ----
