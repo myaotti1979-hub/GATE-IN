@@ -550,7 +550,7 @@ function renderToday() {
   //   家のPCの写し autobet/w5hist.json の行（返還も数えた払戻）。追加の判断・負けの上限・収支のタブの表（回収率）には入れない
   const w5r = ((S.w5h || {}).rows || []).find(x => x.d === d) || null;
   const costA = cost + (w5r ? +w5r.cost || 0 : 0), retA = ret + (w5r ? +w5r.ret || 0 : 0);
-  const w5rTxt = w5r ? (!w5r.done || w5r.kind === 'open' ? '結果待ち' : w5r.kind === 'hit' ? `5つとも当たり ${yen(w5r.ret)}` : w5r.kind === 'ref' ? `返還 ${yen(w5r.ret)}` : `${w5r.n ?? 0}つ当たり（はずれ）`) : '';
+  const w5rTxt = w5r ? (!w5r.done || w5r.kind === 'open' ? '結果待ち' : w5r.kind === 'hit' ? `当たり ${yen(w5r.ret)}（5/5）` : w5r.kind === 'ref' ? `返還 ${yen(w5r.ret)}` : `はずれ（${w5r.n ?? 0}/5）`) : '';
   const pl = retA - costA;
   const nextUp = [up[0] && { t: up[0].t, k: up[0].k }, pbuy[0] && { t: tmin(pbuy[0].at) ?? 9999, k: pbuy[0].k }, w5t != null && { t: w5t, w5: true }].filter(Boolean).sort((a, b) => a.t - b.t)[0];
   const mini = today
@@ -729,6 +729,8 @@ function w5Info(X) {
   else if (!se.enabled) { st = '自動投票が止まっています'; c = 'bad'; }
   else if (se.paper || !se.w5_verified) { st = '記録だけの予定'; c = 'wait'; }
   else { st = '買う予定'; c = 'win5'; }
+  const R5 = W.res || null;   // 結果が出たら札を結果に（v68・2026/12/19 18:50 ユーザー「まずハズレにして、（）で3/5とかにすればよい」）
+  if (B && ['購入済み', '記録のみ'].includes(B.status) && R5 && R5.done) { st = (R5.all ? '当たり（5/5）' : `はずれ（${R5.n ?? 0}/5）`) + (B.status === '記録のみ' ? '・記録だけ' : ''); c = R5.all ? 'hit' : 'miss'; }
   return { W, p, B, t0, st, c, late, buy: !B && c === 'win5' };
 }
 function w5Card(X, I) {   // 今日のタブ：WIN5 の購入予定（別の枠）
@@ -751,9 +753,14 @@ function win5Html(X) {
   const pc = v => v == null ? '-' : (v * 100 >= 10 ? Math.round(v * 100) : (v * 100).toFixed(1)) + '%';
   const se = (S.status || {}).settings || {}, B = W.buy || null, today = X.d === todayStr();
   const hTag = B ? (B.status === '購入済み' ? '自動投票で購入' : B.status === '記録のみ' ? '自動投票は記録だけ' : '自動投票：' + B.status) : today && se.planW5 ? '自動投票で買う設定' : '見るだけ';   // v64：「手動」の文をやめた
-  const body = `<ul class="lst">${W.legs.map((l, i) => `<li><b>${i + 1}. ${esc(l.name)}</b><span class="sub">${(p.picks[i] || []).map(h => `${h.no} ${esc(h.name || '')}`).join('・')}</span></li>`).join('')}</ul>` +
+  const R5 = W.res || {}, won = i => (R5.win && R5.win[i] && R5.win[i].length) ? R5.win[i] : null;   // 結果（v68）：レースごとの1着と当たり・はずれ
+  const legRes = i => { const w = won(i); if (!w) return ''; const ok = (p.picks[i] || []).some(h => w.map(Number).includes(+h.no)), nm = (R5.names && R5.names[i]) || [];
+    return `<span class="sub">1着 ${w.map((n, j) => `${n} ${esc(nm[j] || '')}`).join('・')} → <b class="${ok ? 'plus' : 'minus'}">${ok ? '当たり' : 'はずれ'}</b></span>`; };
+  const n5 = W.legs.filter((l, i) => won(i)).length, h5 = W.legs.filter((l, i) => { const w = won(i); return w && (p.picks[i] || []).some(h => w.map(Number).includes(+h.no)); }).length;
+  const resTxt = R5.done ? (R5.all ? '当たり（5/5）' : `はずれ（${R5.n ?? h5}/5）`) : n5 ? (h5 < n5 ? `はずれ（${n5}レースまで ${h5}/${n5}）` : `結果待ち（${n5}レースまで ${h5}/${n5}）`) : '';
+  const body = `<ul class="lst">${W.legs.map((l, i) => `<li><b>${i + 1}. ${esc(l.name)}</b><span class="sub">${(p.picks[i] || []).map(h => `${h.no} ${esc(h.name || '')}`).join('・')}</span>${legRes(i)}</li>`).join('')}</ul>` +
     `<p class="sub">5つとも当たる確率 ${pc(p.hit)}・${esc(W.made || '')}時点${W.known ? '' : '（対象は推定）'}。締切は1レース目（${esc(W.close || '')} 発走）の5分前。${B ? '' : today && se.planW5 ? '家のPCの自動投票が1レース目の発走の12〜7分前に買います。' : '自動投票の設定で WIN5 を選んだ日だけ買います。'}</p>`;
-  return fold('t.w5', `WIN5（${hTag}）`, `${B && B.points ? B.points : p.points}点・${yen(B && B.cost ? B.cost : p.cost)}`, body);
+  return fold('t.w5', `WIN5（${hTag}）`, `${B && B.points ? B.points : p.points}点・${yen(B && B.cost ? B.cost : p.cost)}${resTxt ? '・' + resTxt : ''}`, body);
 }
 // 保存した予想の買い目を100円ずつ買った場合の成績（買い方ごと）。結果と払戻が出たレースだけ
 function predStats(X, venue) {
@@ -1279,8 +1286,8 @@ async function plW5Fill() {
 function w5PlM(H) {
   if (!H || !H.tot) return '<p class="empty">まだありません（家のPCで GATE IN を新しくしたあとに出ます）</p>';
   const roi = (c, r) => c ? Math.round(r / c * 100) + '%' : '-', T = H.tot, rows = H.rows || [];
-  const res = x => !x.done || x.kind === 'open' ? '結果待ち' : x.kind === 'hit' ? '<b class="plus">5つとも当たり</b>' : x.kind === 'ref' ? '返還' : `${x.n ?? 0}つ当たり`;
-  let h = rows.length ? `<div class="cards">${[['回数', `${T.times}回`], ['投資', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.pl)}">${sgn(T.pl)}</span>`], ['回収率', roi(T.cost, T.ret)], ['5つとも当たり', `${T.all}回`]]
+  const res = x => !x.done || x.kind === 'open' ? '結果待ち' : x.kind === 'hit' ? '<b class="plus">当たり（5/5）</b>' : x.kind === 'ref' ? '返還' : `はずれ（${x.n ?? 0}/5）`;   // 書き方（v68・2026/12/19 18:50 ユーザー「まずハズレにして、（）で3/5」）
+  let h = rows.length ? `<div class="cards">${[['回数', `${T.times}回`], ['投資', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.pl)}">${sgn(T.pl)}</span>`], ['回収率', roi(T.cost, T.ret)], ['当たり（5/5）', `${T.all}回`]]
       .map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>` +
     `<div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>結果</th><th>投資</th><th>払戻</th><th>収支</th></tr>` +
     rows.slice().reverse().map(x => `<tr><td>${mdw(x.d)}<br><small>${x.points}点・${esc(String(x.sent || '').slice(0, 5))}</small></td><td>${res(x)}${x.check ? '<br><small>投票履歴を確認</small>' : ''}</td><td>${yen(x.cost)}</td><td>${x.ret ? yen(x.ret) : '-'}</td><td class="${x.done ? cls(x.ret - x.cost) : ''}">${x.done ? sgn(x.ret - x.cost) : '-'}</td></tr>`).join('') +
@@ -1289,8 +1296,8 @@ function w5PlM(H) {
   if (O.length) h += `<p class="sub">買わなかった・買えなかった日：${O.slice(-6).reverse().map(o => `${mdw(o.d)} ${esc(o.status)}`).join('・')}</p>`;
   const PP = H.paper || [], PT = H.paperTot || {};
   if (PP.length) h += fold('pl.w5paper', '買っていない日の記録（もし買っていたら）', `${PT.times}回・${roi(PT.cost, PT.ret)}`,
-    `<p class="sub">${yen(PT.cost)} → ${yen(PT.ret)}（${sgn(PT.pl)}）・5つとも当たり ${PT.all}回。実際には買っていないので、上の実績には入れていません。</p>` +
-    `<div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>当たった数</th><th>払戻</th></tr>${PP.slice().reverse().map(x => `<tr><td>${mdw(x.d)}</td><td>${x.all ? '<b class="plus">5つとも</b>' : `${x.n ?? 0}つ`}</td><td>${x.all && x.pay ? yen(x.pay) : '-'}</td></tr>`).join('')}</table></div></div>`);
+    `<p class="sub">${yen(PT.cost)} → ${yen(PT.ret)}（${sgn(PT.pl)}）・当たり（5/5） ${PT.all}回。実際には買っていないので、上の実績には入れていません。</p>` +
+    `<div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>結果</th><th>払戻</th></tr>${PP.slice().reverse().map(x => `<tr><td>${mdw(x.d)}</td><td>${x.all ? '<b class="plus">当たり（5/5）</b>' : `はずれ（${x.n ?? 0}/5）`}</td><td>${x.all && x.pay ? yen(x.pay) : '-'}</td></tr>`).join('')}</table></div></div>`);
   return h + '<p class="sub">自動投票の設定で「WIN5」を選んだ日に、1レース目の発走の12〜7分前に買った分です（1点100円）。負けの上限には入れていません。</p>';
 }
 // 通算・年ごと（実際に買った分）（2026/12/5 ユーザー「収支結果（実際の買ったもの）は年度別も出せるようにしてほしい　通算も見たいけど年度別も見たいので」）
