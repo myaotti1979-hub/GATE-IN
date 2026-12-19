@@ -198,7 +198,8 @@ async function loadIndex() {
     cdBig: byDay(cd, 6000), resBig: byDay(rs, 2000), pdBig: byDay(pd, 6000), rvTotal: ((rv || []).find(f => f.name === 'total.json') || {}).id,
     study: ((imp || []).find(f => f.name === 'pdkstudy.json') || {}).id, studyAt: ((imp || []).find(f => f.name === 'pdkstudy.json') || {}).modifiedTime || '',
     study2: ((imp || []).find(f => f.name === 'study2.json') || {}).id, study2At: ((imp || []).find(f => f.name === 'study2.json') || {}).modifiedTime || '',
-    ychk: ((imp || []).find(f => f.name === 'yomichk.json') || {}).id, ychkAt: ((imp || []).find(f => f.name === 'yomichk.json') || {}).modifiedTime || '' };   // 読みの点検（v65・2026/12/19）
+    ychk: ((imp || []).find(f => f.name === 'yomichk.json') || {}).id, ychkAt: ((imp || []).find(f => f.name === 'yomichk.json') || {}).modifiedTime || '',   // 読みの点検（v65・2026/12/19）
+    w5hist: ((ab || []).find(f => f.name === 'w5hist.json') || {}).id, w5histAt: ((ab || []).find(f => f.name === 'w5hist.json') || {}).modifiedTime || '' };   // WIN5 の購入実績（v66・2026/12/19）
   const [hb, st] = await Promise.all([readJson((top.find(f => f.name === 'heartbeat.json') || {}).id), readJson(((ab || []).find(f => f.name === 'status.json') || {}).id)]);
   S.hb = hb; S.status = st; S.loadedAt = Date.now();
   renderHome();
@@ -1255,8 +1256,36 @@ async function renderPL() {
       ${T.kc ? `<tr><td>複勝転がし</td><td>${yen(T.kc)}</td><td>${yen(T.kr)}</td><td class="${cls(T.kr - T.kc)}">${roi(T.kc, T.kr)}</td></tr>` : ''}${plRows}${T.ac ? `<tr><td>AIの買い目（画面から）</td><td>${yen(T.ac)}</td><td>${yen(T.ar)}</td><td class="${cls(T.ar - T.ac)}">${roi(T.ac, T.ar)}</td></tr>` : ''}</table></div>
     <h3 class="s">日ごと</h3>
     <div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>R</th><th>的中</th><th>投資</th><th>払戻</th><th>収支</th></tr>${out.map(r => `<tr><td>${mdw(r.d)}</td><td>${r.n}</td><td>${r.hit}</td><td>${yen(r.cost)}</td><td>${yen(r.ret)}</td><td class="${cls(r.ret - r.cost)}">${sgn(r.ret - r.cost)}</td></tr>`).join('')}</table></div></div>
-    <p class="sub">自動投票と、AIの買い目を画面から買った分です（実際に買った分）。結果が出ていないレースは払戻0円で数えています。複勝転がしは1回ごとの払戻（前の回の払戻を次に全部）で数えています。年ごとは1月〜12月です。</p>`;
-  plAllFill();
+    <p class="sub">自動投票と、AIの買い目を画面から買った分です（実際に買った分）。結果が出ていないレースは払戻0円で数えています。複勝転がしは1回ごとの払戻（前の回の払戻を次に全部）で数えています。年ごとは1月〜12月です。WIN5 はここに入れず、下で別に数えます。</p>
+    <h3 class="s">WIN5 の購入実績（上の表とは別）</h3><div id="plW5"><p class="empty">読み込み中…</p></div>`;
+  plAllFill(); plW5Fill();
+}
+// WIN5 の購入実績（v66・2026/12/19 ユーザー「win5の履歴も実績表で作成してください　但し回収率の計算がおかしくなるので通常のアプリ×AIの表とは別にしてください
+//   つまりWIN5の購入実績だけの表を収支に作成すること」）：家のPCが置く autobet/w5hist.json（win5buy.history）を見るだけ。自動投票で買った日だけを数える
+async function plW5Fill() {
+  const el = $('#plW5'); if (!el || !S.idx) return;
+  try {
+    const I = S.idx;
+    if (S.w5h === undefined || S.w5hAt !== I.w5histAt) { S.w5h = I.w5hist ? await readJson(I.w5hist) : null; S.w5hAt = I.w5histAt; }
+    const el2 = $('#plW5'); if (el2) el2.innerHTML = w5PlM(S.w5h);
+  } catch (e) { console.error(e); const el2 = $('#plW5'); if (el2) el2.innerHTML = '<p class="empty">読めませんでした</p>'; }
+}
+function w5PlM(H) {
+  if (!H || !H.tot) return '<p class="empty">まだありません（家のPCで GATE IN を新しくしたあとに出ます）</p>';
+  const roi = (c, r) => c ? Math.round(r / c * 100) + '%' : '-', T = H.tot, rows = H.rows || [];
+  const res = x => !x.done || x.kind === 'open' ? '結果待ち' : x.kind === 'hit' ? '<b class="plus">5つとも当たり</b>' : x.kind === 'ref' ? '返還' : `${x.n ?? 0}つ当たり`;
+  let h = rows.length ? `<div class="cards">${[['回数', `${T.times}回`], ['投資', yen(T.cost)], ['払戻', yen(T.ret)], ['収支', `<span class="${cls(T.pl)}">${sgn(T.pl)}</span>`], ['回収率', roi(T.cost, T.ret)], ['5つとも当たり', `${T.all}回`]]
+      .map(([k, v]) => `<div class="card"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>` +
+    `<div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>結果</th><th>投資</th><th>払戻</th><th>収支</th></tr>` +
+    rows.slice().reverse().map(x => `<tr><td>${mdw(x.d)}<br><small>${x.points}点・${esc(String(x.sent || '').slice(0, 5))}</small></td><td>${res(x)}${x.check ? '<br><small>投票履歴を確認</small>' : ''}</td><td>${yen(x.cost)}</td><td>${x.ret ? yen(x.ret) : '-'}</td><td class="${x.done ? cls(x.ret - x.cost) : ''}">${x.done ? sgn(x.ret - x.cost) : '-'}</td></tr>`).join('') +
+    `</table></div></div>` : '<p class="empty">まだ自動投票で WIN5 を買った日はありません</p>';
+  const O = H.other || [];
+  if (O.length) h += `<p class="sub">買わなかった・買えなかった日：${O.slice(-6).reverse().map(o => `${mdw(o.d)} ${esc(o.status)}`).join('・')}</p>`;
+  const PP = H.paper || [], PT = H.paperTot || {};
+  if (PP.length) h += fold('pl.w5paper', '買っていない日の記録（もし買っていたら）', `${PT.times}回・${roi(PT.cost, PT.ret)}`,
+    `<p class="sub">${yen(PT.cost)} → ${yen(PT.ret)}（${sgn(PT.pl)}）・5つとも当たり ${PT.all}回。実際には買っていないので、上の実績には入れていません。</p>` +
+    `<div class="tw"><div class="scroll"><table class="st2"><tr><th>日付</th><th>当たった数</th><th>払戻</th></tr>${PP.slice().reverse().map(x => `<tr><td>${mdw(x.d)}</td><td>${x.all ? '<b class="plus">5つとも</b>' : `${x.n ?? 0}つ`}</td><td>${x.all && x.pay ? yen(x.pay) : '-'}</td></tr>`).join('')}</table></div></div>`);
+  return h + '<p class="sub">自動投票の設定で「WIN5」を選んだ日に、1レース目の発走の12〜7分前に買った分です（1点100円）。負けの上限には入れていません。</p>';
 }
 // 通算・年ごと（実際に買った分）（2026/12/5 ユーザー「収支結果（実際の買ったもの）は年度別も出せるようにしてほしい　通算も見たいけど年度別も見たいので」）
 //   全部の日の自動投票の記録・AIの買い目の記録・結果の写しだけを読む（予想・パドックは読まない）。結果がそろった前の日の合計は、このスマホに覚えて次から読まない
