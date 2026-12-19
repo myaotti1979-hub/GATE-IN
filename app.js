@@ -1,6 +1,7 @@
 // GATE IN ビューア：家のパソコンが Google ドライブ（GATEIN_data/view）に置いた写しを読むだけの画面
 // 2026/10/11 作り直し：今日（実際に買う分の収支・複勝転がし・これから買う予定・買った馬券）／レース（1レースずつ：買う予定・予想・全部の買い目・結果）／収支／反省会／設定
 'use strict';
+const VIEWER_VER = 'v70';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
 const CFG = window.GATEIN_CONFIG || {};
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const $ = s => document.querySelector(s);
@@ -1746,7 +1747,8 @@ function renderSetting() {
     <tr><td>いまの状態</td><td>${esc(stateMsg(st, S.D[todayStr()], se) || sa.need || '-')}</td></tr></table></div>
     <p class="sub">設定の変更や購入は家のパソコンだけでできます。この画面からは何も変えません。</p>
     <h3 class="s">表示の色</h3><div class="themes">${THEMES.map(([k, l]) => `<button type="button" data-th="${k}" class="${k === th ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <h3 class="s">ログイン</h3><button class="btn ghost" id="signout" type="button">ログアウト</button>`;
+    <h3 class="s">ログイン</h3><button class="btn ghost" id="signout" type="button">ログアウト</button>
+    <p class="sub" style="margin-top:14px">画面の版：${VIEWER_VER}（新しい版は、アプリを閉じて開き直すと入ります）</p>`;   // 版の表示（v70・2026/12/19 20:04 ユーザー「直ってないが」：古い画面のままか見分けられるように）
 }
 $('#setting').addEventListener('click', e => {
   const b = e.target.closest('button[data-th]');
