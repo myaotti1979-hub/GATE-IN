@@ -200,8 +200,9 @@ async function loadIndex() {
     study2: ((imp || []).find(f => f.name === 'study2.json') || {}).id, study2At: ((imp || []).find(f => f.name === 'study2.json') || {}).modifiedTime || '',
     ychk: ((imp || []).find(f => f.name === 'yomichk.json') || {}).id, ychkAt: ((imp || []).find(f => f.name === 'yomichk.json') || {}).modifiedTime || '',   // 読みの点検（v65・2026/12/19）
     w5hist: ((ab || []).find(f => f.name === 'w5hist.json') || {}).id, w5histAt: ((ab || []).find(f => f.name === 'w5hist.json') || {}).modifiedTime || '' };   // WIN5 の購入実績（v66・2026/12/19）
-  const [hb, st] = await Promise.all([readJson((top.find(f => f.name === 'heartbeat.json') || {}).id), readJson(((ab || []).find(f => f.name === 'status.json') || {}).id)]);
-  S.hb = hb; S.status = st; S.loadedAt = Date.now();
+  const [hb, st, w5h] = await Promise.all([readJson((top.find(f => f.name === 'heartbeat.json') || {}).id), readJson(((ab || []).find(f => f.name === 'status.json') || {}).id),
+    S.idx.w5hist && (S.w5h === undefined || S.w5hAt !== S.idx.w5histAt) ? readJson(S.idx.w5hist).catch(() => null) : Promise.resolve(S.w5h)]);   // WIN5 の購入実績（今日の収支にも足す。v67）
+  S.hb = hb; S.status = st; S.loadedAt = Date.now(); S.w5h = S.idx.w5hist ? w5h || null : null; S.w5hAt = S.idx.w5histAt;
   renderHome();
   const I = S.idx, today = todayStr();
   const days = new Set([...Object.keys(I.cdBig), ...Object.keys(I.pdBig), ...Object.keys(I.sb), ...Object.keys(I.log), ...Object.keys(I.logAi || {}), ...Object.keys(I.resBig)]);
@@ -545,7 +546,12 @@ function renderToday() {
   const pj = today ? projOf(X) : null, prs = pj ? projRows(X) : [], pbuy = prs.filter(x => x.buy), prest = prs.filter(x => !x.buy && !x.sh);
   const w5 = today ? w5Info(X) : null, w5t = w5 && w5.buy && w5.t0 != null && now < w5.t0 - 7 ? w5.t0 - 12 : null;   // WIN5 の購入予定（v64）
   // ---- 収支のまとめ ----
-  const pl = ret - cost;
+  // その日に自動投票で買った WIN5 も足す（v67・2026/12/19 18:23 ユーザー「今日の収支にはwin5入れないとおかしい　ただし　追加レースとかの判断は別」・18:24「負けの上限もwin5は無視して」）。
+  //   家のPCの写し autobet/w5hist.json の行（返還も数えた払戻）。追加の判断・負けの上限・収支のタブの表（回収率）には入れない
+  const w5r = ((S.w5h || {}).rows || []).find(x => x.d === d) || null;
+  const costA = cost + (w5r ? +w5r.cost || 0 : 0), retA = ret + (w5r ? +w5r.ret || 0 : 0);
+  const w5rTxt = w5r ? (!w5r.done || w5r.kind === 'open' ? '結果待ち' : w5r.kind === 'hit' ? `5つとも当たり ${yen(w5r.ret)}` : w5r.kind === 'ref' ? `返還 ${yen(w5r.ret)}` : `${w5r.n ?? 0}つ当たり（はずれ）`) : '';
+  const pl = retA - costA;
   const nextUp = [up[0] && { t: up[0].t, k: up[0].k }, pbuy[0] && { t: tmin(pbuy[0].at) ?? 9999, k: pbuy[0].k }, w5t != null && { t: w5t, w5: true }].filter(Boolean).sort((a, b) => a.t - b.t)[0];
   const mini = today
     ? [plOn.length && !wOn ? ['プラン', `${nPlan}R<small>${esc(plOn.map(p => p.title).join('・'))}</small>`] : ['勝負レースW', wOn ? `${nW} / ${cap == null ? '−' : cap}R` : 'OFF'],
@@ -562,8 +568,8 @@ function renderToday() {
     else if (se.paper) state = `<div class="state">買わずに記録だけ（本番と同じように決めて記録。即PATでは買いません）${st.state && st.state.msg ? '<br>' + esc(stateMsg(st, X, se)) : ''}</div>`;
     else if (st.state && st.state.msg) state = `<div class="state">${esc(stateMsg(st, X, se))}</div>`;
   }
-  let h = `<div class="sum"><div class="hd"><span>${today ? '今日' : 'この日'}の収支（実際に買った分・AIの買い目も）</span><b>${mdw(d)}</b></div>
-    <div class="big"><span class="pl ${cls(pl)}">${sgn(pl)}</span><span class="io">投資 ${yen(cost)}・払戻 ${yen(ret)}${open ? `<br>結果待ち ${open}R` : ''}</span></div>
+  let h = `<div class="sum"><div class="hd"><span>${today ? '今日' : 'この日'}の収支（実際に買った分・AIの買い目${w5r ? '・WIN5' : ''}も）</span><b>${mdw(d)}</b></div>
+    <div class="big"><span class="pl ${cls(pl)}">${sgn(pl)}</span><span class="io">投資 ${yen(costA)}・払戻 ${yen(retA)}${open ? `<br>結果待ち ${open}R` : ''}${w5r ? `<br>うちWIN5 ${yen(w5r.cost)}・${w5rTxt}` : ''}</span></div>
     <div class="mini">${mini.map(([k, v]) => `<div><div class="k">${k}</div><div class="v">${v}</div></div>`).join('')}</div>${state}</div>`;
   // ---- 複勝転がし ----
   h += kCardHtml(X, today);
