@@ -1,7 +1,7 @@
 // GATE IN ビューア：家のパソコンが Google ドライブ（GATEIN_data/view）に置いた写しを読むだけの画面
 // 2026/10/11 作り直し：今日（実際に買う分の収支・複勝転がし・これから買う予定・買った馬券）／レース（1レースずつ：買う予定・予想・全部の買い目・結果）／収支／反省会／設定
 'use strict';
-const VIEWER_VER = 'v72';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
+const VIEWER_VER = 'v73';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
 const CFG = window.GATEIN_CONFIG || {};
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const $ = s => document.querySelector(s);
@@ -35,7 +35,7 @@ const PK = { value: '狙い目 単勝', tan1: '◎の単勝', fuku1: '複勝◎'
   cbY: 'アプリ×AI', cbL: '低自信ワイド', cbT: '低自信3連複', cbA: '荒れ狙い', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
 // プラン（家のPCの autobet.PLANS と同じ。各レースの締切の約1分40秒前に、そのときのオッズで買うか決める。新馬戦は買わない）（2026/10/24 スマホ版を合わせた）
 const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・午前2R＋午後2R（11/23〜。午前が2Rに届かない日は午後で補って1日4R。前は1日3R）・1R 3,000円・激走読み400円まで' },   // 2026/10/31 夜・11/23 v53
-  { set: 'planL', pk: 'cbL', title: '低自信ワイド', rule: '◎の自信60%未満のレース・◎と相手1頭のワイド1点 1,000円（買う時点で5倍以上）・1日3Rまで（2027/1/4〜）' },   // 資料155・v71
+  { set: 'planL', pk: 'cbL', title: '低自信ワイド', rule: '◎の自信60%未満のレース・◎といちばん来そうな相手のワイド1点 1,000円（5倍以上つくときだけ）・1日3Rまで（2027/1/4〜）' },   // 資料155・v71
   { set: 'planT', pk: 'cbT', title: '低自信3連複', rule: '◎の自信60%未満のレース・印の5頭の3連複BOX 10点×100円・1日1Rまで（2027/1/4〜）' },
   { set: 'planA', pk: 'cbA', title: '荒れ狙い', rule: '自信50〜70%・印の上5頭の3連複BOX 10点（オッズの真ん中60倍以上）・1R 1,000円・1日3Rまで（発走の早い順）・アプリ×AIで買うレースは外す' },   // 2026/11/28（資料77・v55）
   { set: 'planD3', pk: 'cbD3', title: '組D3', rule: '自信80%以上・1日3Rまで' },
