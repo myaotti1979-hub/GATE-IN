@@ -1,7 +1,7 @@
 // GATE IN ビューア：家のパソコンが Google ドライブ（GATEIN_data/view）に置いた写しを読むだけの画面
 // 2026/10/11 作り直し：今日（実際に買う分の収支・複勝転がし・これから買う予定・買った馬券）／レース（1レースずつ：買う予定・予想・全部の買い目・結果）／収支／反省会／設定
 'use strict';
-const VIEWER_VER = 'v74';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
+const VIEWER_VER = 'v75';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
 const CFG = window.GATEIN_CONFIG || {};
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const $ = s => document.querySelector(s);
@@ -34,7 +34,7 @@ const PK = { value: '狙い目 単勝', tan1: '◎の単勝', fuku1: '複勝◎'
   _bought: '実際に買った馬券（自動投票）', _koro: '複勝転がし', _shobuW: '勝負レースW（記録）', _shobu: '勝負レース B（記録だけ）', _shobuC: '勝負レース C（記録だけ）',
   cbY: 'アプリ×AI', cbL: '低自信ワイド', cbT: '低自信3連複', cbA: '荒れ狙い', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
 // プラン（家のPCの autobet.PLANS と同じ。各レースの締切の約1分40秒前に、そのときのオッズで買うか決める。新馬戦は買わない）（2026/10/24 スマホ版を合わせた）
-const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・午前2R＋午後2R（11/23〜。午前が2Rに届かない日は午後で補って1日4R。前は1日3R）・1R 3,000円・激走読み400円まで' },   // 2026/10/31 夜・11/23 v53
+const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '◎の自信70%以上（未勝利は80%以上）かつ馬券の自信40%以上・午前2R＋午後2R＋利益の範囲で追加・AI の印から、アプリがオッズを見て組と金額を決める（2027/1/4〜。どの組も当たれば1R の金額の1.2倍以上）' },   // 2026/10/31 夜・11/23 v53
   { set: 'planL', pk: 'cbL', title: '低自信ワイド', rule: '◎の自信60%未満のレース・◎から5倍以上のワイド＋来そうな相手の保険（合わせて1,000円）・1日3Rまで（2027/1/4〜）' },   // 資料155・v71
   { set: 'planT', pk: 'cbT', title: '低自信3連複', rule: '◎の自信60%未満のレース・印の5頭の3連複BOX 10点×100円・1日1Rまで（2027/1/4〜）' },
   { set: 'planA', pk: 'cbA', title: '荒れ狙い', rule: '自信50〜70%・印の上5頭の3連複BOX 10点（オッズの真ん中60倍以上）・1R 1,000円・1日3Rまで（発走の早い順）・アプリ×AIで買うレースは外す' },   // 2026/11/28（資料77・v55）
@@ -430,9 +430,9 @@ function altDecided(X, k, e) {   // 見送ったレースの「買うなら」�
   const body = `<div class="tk" style="border-top:0;margin-top:0">${nm.map(n => altRow(n, altFromCb(ALT_CK[n], c), pay)).join('')}</div><p class="sub" style="margin:6px 0 0">判断のときの予想とオッズ（自動投票の控え）で、${ALT_NOTE.replace('自動投票は買いません', '自動投票は買っていません')}</p>`;
   return fold('r.alt.' + k, '見送ったけれど買うなら', done ? '結果つき' : '判断のときの予想で', body);
 }
-const confTxt = x => x.confY != null ? `自信（能力＋シミュ）${P(x.confY)}${x.confYai ? '' : '（アプリの◎・読みの前）'}${x.bconfY != null ? `・馬券の自信 ${P(x.bconfY)}` : ''}` : `自信 ${P(x.conf)}`;   // アプリ×AI（2026/10/31 夜）。馬券の自信（12/13・家のPCの見込みに bconfY があるとき）
+const confTxt = x => x.confY != null ? `自信（能力＋シミュ）${P(x.confY)}${x.confYai ? '' : '（アプリの◎・読みの前）'}${x.bconfY != null ? `・馬券の自信 ${P(x.bconfY)}` : ''}${x.kmY != null ? `・当たる見込み ${P(x.kmY)}` : ''}` : `自信 ${P(x.conf)}`;   // アプリ×AI（2026/10/31 夜）。馬券の自信（12/13・家のPCの見込みに bconfY があるとき）
 const decConf = e => { const yi = e && e.plan && e.plan.cb && e.plan.cb.yInfo; if (!yi) return ''; const c = yi.conf != null ? yi.conf : (yi.app || {}).conf;   // 判断のときの自信と馬券の自信（判断の控え・12/13）
-  return c == null ? '' : `自信 ${P(+c)}${yi.conf == null ? '（読みの前）' : ''}${yi.bconf != null ? `・馬券の自信 ${P(+yi.bconf)}` : ''}`; };
+  return c == null ? '' : `自信 ${P(+c)}${yi.conf == null ? '（読みの前）' : ''}${yi.bconf != null ? `・馬券の自信 ${P(+yi.bconf)}` : ''}${yi.km && yi.km.hit != null ? `・当たる見込み ${P(+yi.km.hit)}` : ''}`; };
 function projCard(X, x) {   // 今日のタブ：買う見込みのレース
   const m = meta(X, x.k), on = x.plans.filter(q => q.st !== 'skip'), off = x.plans.filter(q => q.st === 'skip');
   return `<div class="tl"><div class="h"><div class="tm">${esc(x.at)}</div><div class="bds">${on.map(q => `<span class="bd ref"${plSty(q.name)}>${esc(q.name)}・${q.st === 'buy' ? '買う見込み' : q.ow ? 'オッズしだい' : 'AIしだい'}</span>`).join('')}</div></div>` +
