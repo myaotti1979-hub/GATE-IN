@@ -1,7 +1,7 @@
 // GATE IN ビューア：家のパソコンが Google ドライブ（GATEIN_data/view）に置いた写しを読むだけの画面
 // 2026/10/11 作り直し：今日（実際に買う分の収支・複勝転がし・これから買う予定・買った馬券）／レース（1レースずつ：買う予定・予想・全部の買い目・結果）／収支／反省会／設定
 'use strict';
-const VIEWER_VER = 'v73';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
+const VIEWER_VER = 'v74';   // 画面の版（sw.js の CACHE と同じ番号。設定のタブに出す・2026/12/19）
 const CFG = window.GATEIN_CONFIG || {};
 const SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
 const $ = s => document.querySelector(s);
@@ -35,7 +35,7 @@ const PK = { value: '狙い目 単勝', tan1: '◎の単勝', fuku1: '複勝◎'
   cbY: 'アプリ×AI', cbL: '低自信ワイド', cbT: '低自信3連複', cbA: '荒れ狙い', cbD3: '組D3', cbK: 'D3核', cbE: '期待ワイド', abD: 'AI×D', abX: 'AI×D3', ai: 'AIの買い目' };
 // プラン（家のPCの autobet.PLANS と同じ。各レースの締切の約1分40秒前に、そのときのオッズで買うか決める。新馬戦は買わない）（2026/10/24 スマホ版を合わせた）
 const PLANS = [{ set: 'planY', pk: 'cbY', title: 'アプリ×AI', rule: '能力＋シミュ＋Sonnet の読み（オッズは見送りと点数だけ）・自信70%以上・午前2R＋午後2R（11/23〜。午前が2Rに届かない日は午後で補って1日4R。前は1日3R）・1R 3,000円・激走読み400円まで' },   // 2026/10/31 夜・11/23 v53
-  { set: 'planL', pk: 'cbL', title: '低自信ワイド', rule: '◎の自信60%未満のレース・◎といちばん来そうな相手のワイド1点 1,000円（5倍以上つくときだけ）・1日3Rまで（2027/1/4〜）' },   // 資料155・v71
+  { set: 'planL', pk: 'cbL', title: '低自信ワイド', rule: '◎の自信60%未満のレース・◎から5倍以上のワイド＋来そうな相手の保険（合わせて1,000円）・1日3Rまで（2027/1/4〜）' },   // 資料155・v71
   { set: 'planT', pk: 'cbT', title: '低自信3連複', rule: '◎の自信60%未満のレース・印の5頭の3連複BOX 10点×100円・1日1Rまで（2027/1/4〜）' },
   { set: 'planA', pk: 'cbA', title: '荒れ狙い', rule: '自信50〜70%・印の上5頭の3連複BOX 10点（オッズの真ん中60倍以上）・1R 1,000円・1日3Rまで（発走の早い順）・アプリ×AIで買うレースは外す' },   // 2026/11/28（資料77・v55）
   { set: 'planD3', pk: 'cbD3', title: '組D3', rule: '自信80%以上・1日3Rまで' },
@@ -690,7 +690,7 @@ function betGroups(X, k, bets) {   // 買った券：同じ種類で何点もあ
 }
 function planInfo(e) {   // プランで買ったとき：その日の何R目・自信（2026/10/24）
   const p = (e && e.plan) || {}, o = PLANS.filter(q => p[q.pk]).map(q => { const i = p[q.pk] || {}; const sj = q.pk === 'cbY' && i.ses ? SES_J[i.ses] || '' : '';
-    return `${q.title} ${i.nth || '?'}R目${sj && !i.add ? `（${sj}）` : ''}${i.add ? `・${sj ? sj + 'の' : ''}追加${i.add}R目（${i.ses === 'am' ? '午前の収支' : '今日の収支'} ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}${q.pk === 'cbY' && p.cb && p.cb.yInfo && p.cb.yInfo.bconf != null ? `・馬券の自信 ${P(+p.cb.yInfo.bconf)}` : ''}${q.pk === 'cbA' && i.med ? `・BOX の真ん中 ${i.med}倍` : ''}${q.pk === 'cbL' && i.pick ? `・見込み ${P(+i.pick.p)}×${(+i.pick.odds).toFixed(1)}倍` : ''}${q.pk === 'cbT' && i.lo ? `・${(+i.lo).toFixed(1)}〜${(+i.hi).toFixed(1)}倍` : ''}`; });
+    return `${q.title} ${i.nth || '?'}R目${sj && !i.add ? `（${sj}）` : ''}${i.add ? `・${sj ? sj + 'の' : ''}追加${i.add}R目（${i.ses === 'am' ? '午前の収支' : '今日の収支'} ${sgn(+i.ypl || 0)}・ハードル +${(+i.hurdle || 0).toLocaleString('ja-JP')}円）` : ''}・${q.pk === 'cbY' ? '自信（能力＋シミュ）' : '自信 '}${P(i.conf)}${q.pk === 'cbY' && p.cb && p.cb.yInfo && p.cb.yInfo.bconf != null ? `・馬券の自信 ${P(+p.cb.yInfo.bconf)}` : ''}${q.pk === 'cbA' && i.med ? `・BOX の真ん中 ${i.med}倍` : ''}${q.pk === 'cbL' && i.pick ? `・見込み ${P(+i.pick.p)}×${(+i.pick.odds).toFixed(1)}倍${i.hedge ? `・保険 ${(+i.hedge.odds).toFixed(1)}倍に${i.hedge.yen}円` : ''}` : ''}${q.pk === 'cbT' && i.lo ? `・${(+i.lo).toFixed(1)}〜${(+i.hi).toFixed(1)}倍` : ''}`; });
   return o.length ? `<div class="x">${esc(o.join('／'))}</div>` : '';
 }
 function aiInfo(e) {   // AI の買い目を画面から買ったとき：どの読みか（2026/10/25）
